@@ -108,7 +108,11 @@ async function fillWorkspace(page, selector, fields) {
     });
     assert.deepEqual(moneyCheck,{remaining:0,cashOut:4000,direct:0,monthClamped:'2027-02-28'});
     await page.locator('[data-tab="areas"]').click();
-    await page.locator('#areaButtons button').getByText('Saúde & bebê',{exact:true}).click();
+    await page.locator('#areaButtons button').getByText('Saúde',{exact:true}).click();
+    await page.evaluate(day=>{data.events.push({id:'saude-legado',name:'Consulta pessoal antiga',date:day,area:'Saúde & bebê'});save();},day);
+    assert.match(await page.locator('#areaItems').textContent(),/Consulta pessoal antiga/);
+    assert.doesNotMatch(await page.locator('#workspaceBaby').textContent(),/Consulta pessoal antiga/);
+    assert.equal(await page.locator('#eventArea option[value="Saúde & bebê"]').textContent(),'Saúde');
     await fillWorkspace(page,'#workspaceBaby [data-type="baby"][data-workspace-action="create"]',{
       name:'Item de enxoval de teste',category:'Enxoval',amount:'12.00',quantity:'2',bought:'1'
     });

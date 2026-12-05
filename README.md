@@ -99,4 +99,4 @@ A visão mensal de Finanças mostra o saldo inicial, o movimento por dia, o sald
 
 Na Wishlist, **Gerenciar listas de compras** permite criar e renomear listas sem mover os produtos vinculados. **Buscar foto e preço** consulta o link HTTPS diretamente, sem credenciais e sem intermediários. A busca requer que a loja permita a leitura pelo navegador e informe os dados do produto. Preços em outras moedas não preenchem o valor em reais. Confira o preço antes de salvar e use os campos manuais quando a loja não liberar a leitura.
 
-No calendário, escolha **Matteo** na Área para que o compromisso também apareça em **Minhas áreas → Saúde & bebê → Matteo**. A seção usa o mesmo compromisso do calendário. Para mover um compromisso já cadastrado, edite a área dele. Os campos de prontuário continuam fora desse fluxo.
+No calendário, escolha **Matteo** na Área para que o compromisso também apareça em **Minhas áreas → Saúde → Matteo**. A seção usa o mesmo compromisso do calendário. Para mover um compromisso já cadastrado, edite a área dele. Os campos de prontuário continuam fora desse fluxo.

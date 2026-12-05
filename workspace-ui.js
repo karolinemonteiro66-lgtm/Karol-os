@@ -97,7 +97,7 @@ function workspaceInput(spec, value = '') {
       `<option value="${esc(card.id)}" ${card.id===value?'selected':''}>${esc(card.name)}</option>`).join('')}</select></label>`;
   }
   if (spec.kind === 'select') return `${prefix}<select id="${id}" name="${spec.key}">${spec.choices.map(choice =>
-    `<option ${value === choice ? 'selected' : ''}>${esc(choice)}</option>`).join('')}</select></label>`;
+    `<option value="${esc(choice)}" ${value === choice ? 'selected' : ''}>${esc(spec.key === 'area' ? areaLabel(choice) : choice)}</option>`).join('')}</select></label>`;
   if (spec.kind === 'textarea') return `${prefix}<textarea id="${id}" name="${spec.key}" maxlength="4000">${esc(value)}</textarea></label>`;
   const number = spec.kind === 'number' || spec.kind === 'money';
   return `${prefix}<input id="${id}" name="${spec.key}" type="${spec.kind === 'money' ? 'number' : spec.kind}"
@@ -244,7 +244,7 @@ function workspaceEntry(record) {
   return `<details class="workspace-entry" data-ws-entry="${esc(record.id)}"><summary><strong>${esc(record.name)}</strong>
     <small>${workspaceSummary(record).filter(Boolean).map(esc).join(' · ')}</small></summary>
     ${spec.fields.filter(input => !['checkbox','money','url'].includes(input.kind) && record[input.key])
-      .map(input => `<p><strong>${esc(input.label)}</strong> · ${esc(record[input.key])}</p>`).join('')}
+      .map(input => `<p><strong>${esc(input.label)}</strong> · ${esc(input.key === 'area' ? areaLabel(record[input.key]) : record[input.key])}</p>`).join('')}
     ${link ? `<p><a href="${esc(link)}" target="_blank" rel="noreferrer noopener">Abrir referência</a></p>` : ''}
     ${record.updated || history.length ? `<p class="muted">Última atualização · ${esc((history.at(-1)?.date || record.updated || '').slice(0,10))}</p>` : ''}
     ${history.length ? `<ul>${history.map(entry => `<li>${esc(entry.date || '')} ${esc(entry.category)} · ${esc(entry.name)}

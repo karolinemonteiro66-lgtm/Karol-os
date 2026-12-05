@@ -29,5 +29,5 @@ function calendarEvents() {
 
 function calendarItem(event) {
   if (!event.workspaceId) return item(event, 'events');
-  return `<div class="item"><div class="content"><strong>${esc(event.name)}</strong><span>${esc(event.date)} ${esc(event.time || '')} · ${esc(event.area)}</span></div><button class="alt" type="button" data-record-open="${esc(event.workspaceId)}">Abrir</button></div>`;
+  return `<div class="item"><div class="content"><strong>${esc(event.name)}</strong><span>${esc(event.date)} ${esc(event.time || '')} · ${esc(areaLabel(event.area))}</span></div><button class="alt" type="button" data-record-open="${esc(event.workspaceId)}">Abrir</button></div>`;
 }

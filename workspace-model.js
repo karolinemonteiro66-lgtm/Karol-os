@@ -1,3 +1,8 @@
+// Mantém a categoria gravada em instalações e backups anteriores.
+function areaLabel(area) {
+  return area === 'Saúde & bebê' ? 'Saúde' : area;
+}
+
 const opportunityStages = ['Identificada','Em análise','Aprovada para candidatura','Candidatura enviada','Aguardando retorno',
   'Entrevista agendada','Em processo seletivo','Proposta recebida','Em negociação','Contratada','Reprovada','Descartada'];
 const followStages = ['Aguardando retorno','Retorno recebido','Precisa cobrar','Em andamento','Resolvido','Cancelado'];
@@ -66,7 +71,7 @@ function workspaceCalendar() {
     }
     if (record.type === 'finance' && !record.cardId && record.status === 'Prevista') add(record, 'due', record.date, '', 'Finanças');
     if (record.type === 'operations' && record.status !== 'Concluída') add(record, 'due', record.date, '', 'Negócios', record.time);
-    if (record.type === 'baby' && record.date) add(record, 'due', record.date, '', 'Saúde & bebê', record.time);
+    if (record.type === 'baby' && record.date) add(record, 'due', record.date, '', 'Matteo', record.time);
   }
   for (const record of data.work.filter(record => !record.done)) {
     add({ ...record, id: 'work:' + record.id }, 'due', record.date, '', 'Negócios');
@@ -81,6 +86,6 @@ function workspaceChecklist(day) {
 
 function activeAreas() {
   const archived = (workspaceRecords('workspaceSettings')[0]?.areas || '').split('\n').map(name=>name.trim());
-  const active = AREAS.filter(name=>!archived.includes(name));
+  const active = AREAS.filter(name=>!archived.includes(name) && !archived.includes(areaLabel(name)));
   return active.length ? active : [AREAS[0]];
 }
