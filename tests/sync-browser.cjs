@@ -7,7 +7,7 @@ const path = require('node:path');
 
 async function startFixture(enableCloud = true) {
   const assets = new Set(['index.html','manifest.json','app.js','cloud.js','sync-model.js','pwa.js',
-    'pwa.css','sw.js','workspace-model.js','finance-view.js','workspace-ui.js','agenda-view.js','wishlist.js','google-calendar.js','google-calendar-auth.html','google-calendar-auth.js','vendor/supabase.js','icons/karol-180.png','icons/karol-192.png','icons/karol-512.png']);
+    'pwa.css','sw.js','workspace-model.js','finance-view.js','workspace-ui.js','agenda-view.js','wishlist.js','vendor/supabase.js','icons/karol-180.png','icons/karol-192.png','icons/karol-512.png']);
   const media = { '.html':'text/html', '.js':'text/javascript', '.json':'application/json',
     '.css':'text/css', '.png':'image/png' };
   let origin;

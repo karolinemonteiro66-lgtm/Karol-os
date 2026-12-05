@@ -2,7 +2,7 @@
   "name": "karol-os",
   "private": true,
   "scripts": {
-    "test": "node tests/sync-db.cjs && node tests/sync-browser.cjs && node tests/workspace-browser.cjs && node tests/google-calendar.cjs"
+    "test": "node tests/sync-db.cjs && node tests/sync-browser.cjs && node tests/workspace-browser.cjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",
