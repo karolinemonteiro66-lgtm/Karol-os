@@ -94,3 +94,9 @@ A revisão não contrata serviços. As cotas de banco, armazenamento, autentica�
 A suíte `npm test` usa Chromium, PostgreSQL local via PGlite e fixtures isoladas para OAuth e Google Agenda. Cobre a migração com RLS e autorização explícita, a sincronização granular com dois perfis, exclusividade na página inicial, agenda e checklist vinculados, parcelamento, recuperação offline, responsividade e atualizações bilaterais simuladas. OAuth real do Google Agenda, autorização da conta no Supabase hospedado, instalação nos aparelhos físicos e validação clínica permanecem pendentes.
 
 A visão mensal de Finanças mostra o saldo inicial, o movimento por dia, o saldo ao fim do mês e os totais de gastos fixos e variáveis. Os cartões são cadastrados por apelido, dia de fechamento e vencimento. Guarde somente o apelido no cadastro. Uma compra no cartão entra na fatura do ciclo, enquanto o pagamento integral ou parcial entra no saldo de caixa no dia em que ocorreu. O pagamento não se soma ao total de compras por categoria. As parcelas têm datas individuais. Dias de fechamento e vencimento superiores ao número de dias do mês são ajustados ao último dia.
+
+### Listas de compras e compromissos do Matteo
+
+Na Wishlist, **Gerenciar listas de compras** permite criar e renomear listas sem mover os produtos vinculados. **Buscar foto e preço** consulta o link HTTPS diretamente, sem credenciais e sem intermediários. A busca requer que a loja permita a leitura pelo navegador e informe os dados do produto. Preços em outras moedas não preenchem o valor em reais. Confira o preço antes de salvar e use os campos manuais quando a loja não liberar a leitura.
+
+No calendário, escolha **Matteo** na Área para que o compromisso também apareça em **Minhas áreas → Saúde & bebê → Matteo**. A seção usa o mesmo compromisso do calendário. Para mover um compromisso já cadastrado, edite a área dele. Os campos de prontuário continuam fora desse fluxo.

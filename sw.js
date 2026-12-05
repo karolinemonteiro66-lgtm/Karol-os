@@ -1,10 +1,10 @@
 // Altere a revisão em toda publicação que modificar arquivos do aplicativo.
 const prefix = `karol-os:${self.registration.scope}:`;
-const cacheName = prefix + '4.1.4';
+const cacheName = prefix + '4.1.5';
 const scope = new URL(self.registration.scope);
 const shell = new URL('index.html', scope).href;
 const assets = [
-  'index.html', 'sync-model.js', 'workspace-model.js', 'finance-view.js', 'workspace-ui.js', 'agenda-view.js', 'google-calendar.js', 'app.js', 'cloud.js', 'pwa.js', 'pwa.css', 'manifest.json',
+  'index.html', 'sync-model.js', 'workspace-model.js', 'finance-view.js', 'workspace-ui.js', 'agenda-view.js', 'wishlist.js', 'google-calendar.js', 'app.js', 'cloud.js', 'pwa.js', 'pwa.css', 'manifest.json',
   'vendor/supabase.js', 'icons/karol-180.png', 'icons/karol-192.png', 'icons/karol-512.png'
 ].map(path => new URL(path, scope).href);
 

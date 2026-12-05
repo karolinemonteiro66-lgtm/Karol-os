@@ -114,6 +114,36 @@ async function fillWorkspace(page, selector, fields) {
     });
     assert.match(await page.locator('#workspaceBaby').textContent(),/Item de enxoval de teste/);
 
+    await page.locator('[data-matteo-calendar]').click();
+    assert.equal(await page.locator('#eventArea').inputValue(),'Matteo');
+    await page.locator('#eventName').fill('Compromisso de teste do Matteo');
+    await page.locator('#eventForm button').click();
+    await page.locator('[data-tab="areas"]').click();
+    assert.match(await page.locator('#workspaceBaby').textContent(),/Compromisso de teste do Matteo/);
+    assert.equal(await page.evaluate(()=>data.events.filter(event=>event.name==='Compromisso de teste do Matteo').length),1);
+    assert.doesNotMatch(await page.locator('#areaItems').textContent(),/Compromisso de teste do Matteo/);
+
+    await page.route('https://loja.example.com/produto',route=>route.fulfill({contentType:'text/html',
+      headers:{'access-control-allow-origin':'*'},body:`<meta property="og:title" content="Produto de teste">
+      <meta property="og:image" content="/produto.png"><meta property="product:price:currency" content="BRL">
+      <meta property="product:price:amount" content="29.90">`}));
+    await page.route('https://loja.example.com/produto.png',route=>route.fulfill({status:404}));
+    await page.locator('[data-tab="wishlist"]').click();
+    await page.getByText('Gerenciar listas de compras',{exact:true}).click();
+    await page.locator('#wishNewListName').fill('Compras de dezembro');
+    await page.locator('#wishCreateList button').click();
+    const listId = await page.locator('#wishCategory').inputValue();
+    await page.locator('#wishUrl').fill('https://loja.example.com/produto');
+    await page.locator('#wishLookup').click();
+    await page.waitForFunction(()=>document.querySelector('#wishPrice').value==='29.90');
+    assert.equal(await page.locator('#wishImage').inputValue(),'https://loja.example.com/produto.png');
+    await page.getByRole('button',{name:'Salvar na Wishlist'}).click();
+    await page.locator('#wishListToRename').selectOption(listId);
+    await page.locator('#wishRenamedListName').fill('Lista renomeada');
+    await page.locator('#wishRenameList button').click();
+    assert.match(await page.locator('#wishItems').textContent(),/Lista renomeada/);
+    assert.equal(await page.evaluate(()=>wishProducts().find(product=>product.name==='Produto de teste').listId),listId);
+
     for (const width of [320,390,900,1440]) {
       await page.setViewportSize({width,height:800});
       for (const tab of ['inicio','calendario','areas','trabalho']) {

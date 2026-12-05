@@ -367,7 +367,12 @@ function renderWorkspace() {
   if (showFinance) $('workspaceFinanceBody').innerHTML = financePanel();
   $('workspaceBaby').hidden = area !== 'Saúde & bebê' || Boolean(settings.hideBaby);
   if (area === 'Saúde & bebê') {
-    $('workspaceBabyBody').innerHTML = `<p>Fase · ${esc(workspaceRecords('babySettings')[0]?.phase || 'Gestação')}</p>
+    const appointments = data.events.filter(event=>event.area==='Matteo' && !event.google?.cancelled)
+      .sort((a,b)=>(a.date+(a.time || '')).localeCompare(b.date+(b.time || '')));
+    $('workspaceBabyBody').innerHTML = `<h3>Compromissos do Matteo</h3>
+      <button type="button" class="alt" data-matteo-calendar>Agendar para o Matteo</button>
+      ${appointments.map(event=>item(event,'events')).join('') || '<p class="muted">Nenhum compromisso marcado como Matteo no calendário.</p>'}
+      <p>Fase · ${esc(workspaceRecords('babySettings')[0]?.phase || 'Gestação')}</p>
       ${workspaceButton('Alterar fase','babySettings')}
       <p class="muted">Consultas, exames, vacinas e outros dados de saúde aguardam validação específica de segurança.</p>
       ${workspacePanel('baby',{title:'Planejamento e memórias'})}`;
@@ -411,6 +416,12 @@ function projectToFinance(source, mode) {
 }
 
 async function workspaceClick(event) {
+  if (event.target.closest('[data-matteo-calendar]')) {
+    changeTab('calendario');
+    $('eventArea').value = 'Matteo';
+    $('eventName').focus();
+    return;
+  }
   const linked = event.target.closest('[data-record-open]');
   if (linked) {
     const id = linked.dataset.recordOpen;

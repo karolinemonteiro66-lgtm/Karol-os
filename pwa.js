@@ -34,6 +34,7 @@ installButton.addEventListener('click', async () => {
 if ('serviceWorker' in navigator) {
   const serviceWorker = navigator.serviceWorker;
   serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(registration => {
+    if (!registration) return;
     const checkForUpdate = () => {
       if (navigator.onLine && !document.hidden) registration.update().catch(() => {});
     };
