@@ -492,7 +492,7 @@ async function workspaceClick(event) {
     const ids = new Set(records.map(row=>row.id));
     records.push(...workspaceRecords('history').filter(row=>ids.has(row.parent)));
     const url = URL.createObjectURL(new Blob([JSON.stringify(records,null,2)],{type:'application/json'}));
-    const download = Object.assign(document.createElement('a'),{href:url,download:`karol-financeiro-${today()}.json`});
+    const download = Object.assign(document.createElement('a'),{href:url,download:`life-planner-financeiro-${today()}.json`});
     download.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
@@ -532,7 +532,7 @@ async function importOpportunities(input) {
     const known = new Set(data.workspace.map(row=>row.id));
     const additions = [...incoming.values()].filter(row=>!known.has(row.id));
     if (!additions.length) return alert('Todos os registros deste arquivo já existem.');
-    if (!confirm(`Adicionar ${additions.length} oportunidade(s) ao KAROL OS?`)) return;
+    if (!confirm(`Adicionar ${additions.length} oportunidade(s) ao LIFE PLANNER?`)) return;
     data.workspace.push(...additions);
     save();
   } catch (error) { alert(error.message); }

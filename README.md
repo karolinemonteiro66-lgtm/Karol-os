@@ -1,24 +1,24 @@
-# KAROL OS 4.0 — Meu Universo
+# LIFE PLANNER 4.1
 
-Um lugar para tudo que importa.
+Organizar para conquistar.
 
 O aplicativo mantém o calendário, as tarefas, as notas, o checklist diário, a wishlist, o painel profissional, as áreas pessoais, o acompanhamento fitness, os projetos e o backup da versão 3.6. Continua sendo um site estático, hospedável no GitHub Pages, com conta Google e sincronização opcional pelo Supabase.
 
 ## Instalar
 
-Abra o [KAROL OS](https://karolinemonteiro66-lgtm.github.io/Karol-os/) depois da publicação da versão 4.0. Use **Instalar aplicativo** no cabeçalho ou siga o menu do seu navegador.
+Abra o [LIFE PLANNER](https://karolinemonteiro66-lgtm.github.io/Karol-os/). Use **Instalar aplicativo** no cabeçalho ou siga o menu do seu navegador.
 
 | Aparelho | Como instalar |
 | --- | --- |
 | iPhone | No **Safari**, toque em **Compartilhar → Adicionar à Tela de Início**. Ative **Abrir como App Web** se a opção for exibida e toque em **Adicionar**. |
 | Samsung Galaxy Tab S9 FE Plus | No **Chrome**, toque em **⋮ → Adicionar à tela inicial → Instalar**. A opção também pode aparecer como **Instalar app**. |
-| Windows | No **Chrome**, use o ícone de instalação na barra de endereço. No **Edge**, abra **⋯ → Aplicativos → Instalar este site como aplicativo**. Abra o KAROL OS pelo menu Iniciar depois da instalação. |
+| Windows | No **Chrome**, use o ícone de instalação na barra de endereço. No **Edge**, abra **⋯ → Aplicativos → Instalar este site como aplicativo**. Abra o LIFE PLANNER pelo menu Iniciar depois da instalação. |
 
 O modo independente e a tela de inicialização seguem o suporte de cada sistema. O projeto inclui imagens de abertura em retrato para resoluções comuns de iPhone. Abra uma primeira vez com internet para salvar a interface no cache. Depois disso, o app pode abrir, exibir e editar os registros que já estiverem salvos na instalação. Entrar com Google, baixar dados novos da nuvem e abrir links externos exigem internet. Uma instalação nova pode começar com armazenamento separado do navegador, especialmente no iPhone.
 
 ## Sincronização entre dispositivos
 
-Entre com a mesma conta Google em todos os aparelhos. O KAROL OS envia e recebe as alterações automaticamente após editar, reconectar ou voltar ao app. Enquanto a página estiver visível, o app também consulta alterações a cada 20 segundos. App fechado ou suspenso sincroniza ao reabrir.
+Entre com a mesma conta Google em todos os aparelhos. O LIFE PLANNER envia e recebe as alterações automaticamente após editar, reconectar ou voltar ao app. Enquanto a página estiver visível, o app também consulta alterações a cada 20 segundos. App fechado ou suspenso sincroniza ao reabrir.
 
 Na primeira conexão, registros locais e da nuvem são reunidos por identificador. Registros iguais entram uma vez. Se o mesmo identificador tiver duas versões incompatíveis e o app ainda não conhecer a versão comum, aparece uma revisão individual. Registros que simplesmente estiverem ausentes de um backup ou aparelho recém-vinculado não serão apagados da nuvem por isso.
 
@@ -49,7 +49,7 @@ A migração está em `supabase/01_granular.sql`. Ela requer aprovação antes d
 
 Exporte os registros em todos os aparelhos que possam ter alterações pendentes e resolva conflitos ainda abertos. Com aprovação, `supabase/02_rollback.sql` desativa o novo RPC e reconstrói os snapshots a partir dos registros confirmados, respeitando as exclusões e preservando campos legados fora das coleções. As tabelas granulares e seus recibos são conservados. Alterações que ainda estiverem apenas no dispositivo dependem do backup local.
 
-Em seguida, republique a versão anterior com `supabase/rollback/sw.js` na raiz do site como `sw.js`. Esse worker de transição limpa os caches do KAROL OS e cancela o próprio registro. A migração inicial é de uso único. Após um retorno à 3.6, uma futura reativação exige uma nova migração que reconcilie os snapshots gravados nesse intervalo. Reaplicar o script inicial sobre as tabelas preservadas é recusado.
+Em seguida, republique a versão anterior com `supabase/rollback/sw.js` na raiz do site como `sw.js`. Esse worker de transição limpa os caches do LIFE PLANNER e cancela o próprio registro. A migração inicial é de uso único. Após um retorno à 3.6, uma futura reativação exige uma nova migração que reconcilie os snapshots gravados nesse intervalo. Reaplicar o script inicial sobre as tabelas preservadas é recusado.
 
 ## Verificação
 

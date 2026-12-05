@@ -280,7 +280,7 @@ async function syncCloud() {
     cloudError = ['PGRST204', 'PGRST205', 'PGRST202', '42P01', '42501'].includes(error.code)
       ? 'A sincronização desta versão aguarda a configuração do banco. Os registros locais estão disponíveis.'
       : 'Os registros continuam no aparelho. Uma nova tentativa será feita automaticamente.';
-    console.warn('Sincronização do KAROL OS:', error.code || error.name);
+    console.warn('Sincronização do LIFE PLANNER:', error.code || error.name);
   } finally {
     busy = false;
     statusForState();

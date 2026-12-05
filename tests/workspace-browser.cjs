@@ -125,7 +125,7 @@ async function fillWorkspace(page, selector, fields) {
     const downloadPromise = page.waitForEvent('download');
     await page.locator('#export').click();
     const download = await downloadPromise;
-    assert.match(download.suggestedFilename(),/karol-os-backup/);
+    assert.match(download.suggestedFilename(),/life-planner-backup/);
     const stream = await download.createReadStream();
     const chunks = [];
     for await (const chunk of stream) chunks.push(chunk);

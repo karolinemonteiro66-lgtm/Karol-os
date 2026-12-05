@@ -45,7 +45,7 @@
     }
     credentials = response.token;
     expiry = Date.now() + Math.max(0,Number(response.expires) - 30) * 1000;
-    notify('Conta conectada nesta sessão. Informe o ID ou crie o calendário exclusivo do KAROL OS.');
+    notify('Conta conectada nesta sessão. Informe o ID ou crie o calendário exclusivo do LIFE PLANNER.');
   });
 
   async function request(path, options = {}) {
@@ -67,7 +67,7 @@
     try {
       storeSettings();
       if (settings.calendar) return notify('Já há um calendário selecionado. Limpe o ID para criar outro.');
-      const result = await request('/calendars',{method:'POST',body:JSON.stringify({summary:'KAROL OS',timeZone:timezone})});
+      const result = await request('/calendars',{method:'POST',body:JSON.stringify({summary:'LIFE PLANNER',timeZone:timezone})});
       $('calendarSelectedId').value = result.id;
       storeSettings();
       notify('Calendário exclusivo criado e selecionado.');
