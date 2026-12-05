@@ -1,0 +1,99 @@
+header {
+  gap: 16px;
+  flex-wrap: wrap;
+  background: linear-gradient(120deg, #064638, #075c48);
+  border-bottom: 2px solid #c7a76c;
+}
+
+.brand, .header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand img {
+  border: 1px solid #c7a76c;
+  border-radius: 14px;
+}
+
+.brand small {
+  color: #f0d398;
+  letter-spacing: .13em;
+}
+
+.header-actions {
+  flex-wrap: wrap;
+}
+
+#status {
+  color: #e3f0e9;
+  max-width: 25ch;
+}
+
+.install-button {
+  background: #f4e8cd;
+  color: #07513f;
+}
+
+#updateNotice {
+  margin: 0;
+  background: #f8ebce;
+  color: #5e431c;
+  padding: 12px max(16px, calc((100vw - 1100px)/2));
+}
+
+#installDialog {
+  width: min(32rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  padding: 24px;
+  border: 1px solid #c7a76c;
+  border-radius: 16px;
+  background: #f6f3eb;
+  color: #173e34;
+  line-height: 1.5;
+}
+
+#installDialog::backdrop {
+  background: #062a22aa;
+}
+
+#installDialog li {
+  margin-bottom: 10px;
+}
+
+main {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.card, .form > *, .backup-import {
+  min-width: 0;
+}
+
+:where(button, a, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid #a17831;
+  outline-offset: 2px;
+}
+
+button:disabled {
+  opacity: .65;
+  cursor: default;
+}
+
+@media (max-width: 750px) {
+  main {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px;
+  }
+
+  .card {
+    padding: 14px;
+  }
+
+  input, textarea, select {
+    font-size: 16px;
+  }
+
+  .calday {
+    overflow-wrap: anywhere;
+  }
+}
