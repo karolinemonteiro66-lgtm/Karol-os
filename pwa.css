@@ -135,3 +135,24 @@ button:disabled {
   display: block;
   margin-top: 4px;
 }
+
+.weekgrid { align-items: start; }
+.day { min-height: 0; }
+.event-detail { display: block; color: inherit; white-space: pre-wrap; }
+
+#workspaceDialog { width:min(42rem,calc(100% - 2rem)); max-height:calc(100% - 2rem); padding:20px; border:1px solid #c7a76c; border-radius:16px; background:#f6f3eb; color:#173e34; }
+#workspaceDialog::backdrop { background:#062a22aa; }
+#workspaceFields,.workspace-filter { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:12px; margin:12px 0; }
+#workspaceFields > label:not(.checkline) { display:grid; align-content:start; gap:4px; }
+#workspaceFields > .checkline { display:flex; align-items:center; gap:8px; }
+#workspaceFields > .checkline input { width:auto; }
+.workspace-entry { border-top:1px solid #e4ebe5; padding:10px 0; overflow-wrap:anywhere; }
+.workspace-entry summary { cursor:pointer; }
+.workspace-entry small { display:block; color:#50675c; margin:4px 0; }
+.workspace-entry p { white-space:pre-wrap; }
+.workspace-panel { margin:14px 0; }
+.workspace-chart { display:grid; gap:6px; margin:8px 0; }
+.workspace-chart label { display:grid; grid-template-columns:6rem minmax(0,1fr); align-items:center; }
+.workspace-chart progress { width:100%; accent-color:#075c48; }
+.record-reminder { border:1px solid #d7e1d9; border-radius:8px; margin:12px 0; }
+#editDialog #editRemind,#editDialog #editGoogle { display:inline; width:auto; }

@@ -1,6 +1,6 @@
 const collections = [
   'events', 'tasks', 'ideas', 'notes', 'work', 'wishes', 'dailyItems',
-  'fitness', 'projects', 'dailyOnce', 'fitnessChecks', 'fitnessCustom'
+  'fitness', 'projects', 'dailyOnce', 'fitnessChecks', 'fitnessCustom', 'workspace'
 ];
 
 function recordKey(collection, id) {

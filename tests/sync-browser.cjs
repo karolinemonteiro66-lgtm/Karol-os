@@ -5,9 +5,9 @@ const http = require('node:http');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
-async function startFixture() {
+async function startFixture(enableCloud = true) {
   const assets = new Set(['index.html','manifest.json','app.js','cloud.js','sync-model.js','pwa.js',
-    'pwa.css','sw.js','vendor/supabase.js','icons/karol-180.png','icons/karol-192.png','icons/karol-512.png']);
+    'pwa.css','sw.js','workspace-model.js','workspace-ui.js','agenda-view.js','google-calendar.js','google-calendar-auth.html','google-calendar-auth.js','vendor/supabase.js','icons/karol-180.png','icons/karol-192.png','icons/karol-512.png']);
   const media = { '.html':'text/html', '.js':'text/javascript', '.json':'application/json',
     '.css':'text/css', '.png':'image/png' };
   let origin;
@@ -18,7 +18,7 @@ async function startFixture() {
       return;
     }
     const file = await fs.readFile(path.join(__dirname, '..', asset));
-    const body = asset === 'cloud.js'
+    const body = asset === 'cloud.js' && enableCloud
       ? file.toString().replace('https://karolinemonteiro66-lgtm.github.io', origin)
       : file;
     response.writeHead(200, { 'Content-Type': media[path.extname(asset)] }).end(body);
@@ -52,7 +52,9 @@ async function net(device,online) {
   await device.ctx.setOffline(!online);
   await locally(device.page,online => window.dispatchEvent(new Event(online?'online':'offline')),online);
 }
-(async () => {
+module.exports = {startFixture};
+
+if (require.main === module) (async () => {
   const db = await database();
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox'] });
   const { server, origin, url } = await startFixture();

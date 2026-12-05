@@ -12,6 +12,20 @@ let busy = false;
 let signingOut = false;
 let cloudError = '';
 let shownConflicts;
+let workspaceAccess;
+let workspaceAccessRequest;
+async function checkWorkspaceAccess(user) {
+  if (workspaceAccess === user) return true;
+  if (!sb || !navigator.onLine || cloudUser?.id !== user) return false;
+  if (workspaceAccessRequest) return workspaceAccessRequest;
+  workspaceAccessRequest = sb.rpc('karol_workspace_enabled').abortSignal(requestTimeout())
+    .then(({data:allowed,error}) => {
+      if (!error && allowed && cloudUser?.id === user) workspaceAccess = user;
+      return workspaceAccess === user;
+    }).finally(() => { workspaceAccessRequest = undefined; });
+  return workspaceAccessRequest;
+}
+
 
 function statusForState() {
   const conflicts = Object.keys(sync?.conflicts ?? {}).length;
@@ -228,12 +242,26 @@ async function syncCloud() {
       if (cloudUser?.id !== user || sync || storageFailed) return;
       persistLocal(data, initialSync(user, data));
     }
+    if (sync.queue.some(operation => JSON.parse(operation.key)[0] === 'workspace')) {
+      await checkWorkspaceAccess(user);
+      if (stillCurrent(user) && workspaceAccess !== user) {
+        const permitted = operation => JSON.parse(operation.key)[0] !== 'workspace';
+        const firstBlocked = sync.queue.findIndex(operation => !permitted(operation));
+        if (sync.queue.slice(firstBlocked + 1).some(permitted)) {
+          persistLocal(data,{...sync,queue:[...sync.queue.filter(permitted),...sync.queue.filter(operation=>!permitted(operation))]});
+        }
+      }
+    }
     for (let count = 0; count < 30 && stillCurrent(user) && sync.queue.length; count++) {
+      if (JSON.parse(sync.queue[0].key)[0] === 'workspace' && workspaceAccess !== user) {
+        cloudError = 'A central aguarda autorização desta conta. Os registros permanecem neste aparelho.';
+        break;
+      }
       if (!await pushOperation(user, sync.queue[0])) return;
     }
     if (!stillCurrent(user)) return;
-    if (sync.queue.length) scheduleSync(25);
-    else if (await pullPage(user) || (stillCurrent(user) && sync.queue.length)) scheduleSync(25);
+    if (sync.queue.length && !cloudError) scheduleSync(25);
+    else if (await pullPage(user) || (stillCurrent(user) && sync.queue.length && !cloudError)) scheduleSync(25);
     render();
   } catch (error) {
     if (cloudUser?.id !== user) return;
@@ -260,6 +288,7 @@ function startCloud() {
       const previous = cloudUser?.id;
       cloudUser = session?.user;
       if (event === 'INITIAL_SESSION' || cloudUser?.id !== previous) {
+        workspaceAccess = undefined;
         cloudError = '';
         statusForState();
         scheduleSync();

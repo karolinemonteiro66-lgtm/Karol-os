@@ -1,0 +1,115 @@
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright-core');
+const { startFixture } = require('./sync-browser.cjs');
+
+async function fillWorkspace(page, selector, fields) {
+  await page.locator(selector).click();
+  const form = page.locator('#workspaceForm');
+  for (const [key,value] of Object.entries(fields)) {
+    const control = form.locator(`[name="${key}"]`);
+    if (typeof value === 'boolean') await control.setChecked(value);
+    else if (await control.evaluate(node=>node.tagName) === 'SELECT') await control.selectOption(value);
+    else await control.fill(value);
+  }
+  await form.getByRole('button',{name:'Salvar'}).click();
+  await page.locator('#workspaceDialog').waitFor({state:'hidden'});
+}
+
+(async () => {
+  const fixture = await startFixture(false);
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
+  try {
+    const context = await browser.newContext({ viewport:{width:390,height:844} });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror',error=>errors.push(error.message));
+    await page.goto(fixture.url);
+    await page.waitForFunction(()=>navigator.serviceWorker.controller);
+    const {day, later, near} = await page.evaluate(()=>{
+      const shifted = (start,delta)=>{const date=parse(start);date.setDate(date.getDate()+delta);return iso(date);};
+      const day=today();
+      return {day,later:shifted(iso(monday(parse(day))),9),near:shifted(iso(monday(parse(day))),6)};
+    });
+
+    await page.evaluate(({later,near})=>{
+      data.events.push(
+        {id:'this-star',name:'Nesta semana',date:near,important:true,description:'Descrição da reunião'},
+        {id:'next-star',name:'Destaque futuro',date:later,important:true},
+        {id:'next-normal',name:'Futuro normal',date:later,important:false});
+      save();
+    },{later,near});
+    assert.match(await page.locator('#week').textContent(),/Descrição da reunião/);
+    assert.doesNotMatch(await page.locator('#priorities').textContent(),/Nesta semana/);
+    assert.match(await page.locator('#priorities').textContent(),/Destaque futuro/);
+    assert.match(await page.locator('#upcoming').textContent(),/Futuro normal/);
+    await page.locator('#next').click();
+    assert.match(await page.locator('#week').textContent(),/Destaque futuro/);
+    assert.doesNotMatch(await page.locator('#priorities').textContent(),/Destaque futuro/);
+    await page.locator('#now').click();
+
+    await page.locator('[data-tab="areas"]').click();
+    await page.locator('summary').filter({hasText:'Aguardando retorno'}).click();
+    await fillWorkspace(page,'#workspaceFollow [data-workspace-action="create"]',{
+      name:'Retorno de teste', person:'Fornecedor', date:later, followDate:day, checklist:true
+    });
+    await page.locator('[data-tab="inicio"]').click();
+    assert.match(await page.locator('#dailyList').textContent(),/Retorno de teste/);
+    await page.locator('[data-tab="areas"]').click();
+    const follow = page.locator('#workspaceFollow .workspace-entry');
+    await follow.locator('summary').click();
+    await follow.getByRole('button',{name:'Arquivar'}).click();
+    assert.equal(await follow.count(),0);
+    await page.locator('#workspaceFollow').getByRole('button',{name:'Ver arquivados'}).click();
+    await follow.locator('summary').click();
+    await follow.getByRole('button',{name:'Reativar'}).click();
+    assert.equal(await page.evaluate(()=>workspaceRecords('follow')[0].archived),false);
+
+    await page.locator('[data-tab="trabalho"]').click();
+    await page.locator('summary').filter({hasText:'Minhas oportunidades'}).click();
+    await fillWorkspace(page,'#workspaceOpportunities [data-workspace-action="create"]',{
+      name:'Oportunidade de teste', companyName:'Empresa fictícia', interview:day, time:'09:30', status:'Entrevista agendada'
+    });
+    await page.locator('[data-tab="calendario"]').click();
+    await page.locator(`#monthGrid [data-date="${day}"]`).click();
+    assert.match(await page.locator('#dayItems').textContent(),/Entrevista · Oportunidade de teste/);
+    assert.equal(await page.evaluate(()=>data.events.some(row=>row.name.includes('Oportunidade'))),false);
+
+    await page.locator('[data-tab="areas"]').click();
+    await page.locator('#areaButtons button').getByText('Finanças',{exact:true}).click();
+    await fillWorkspace(page,'#workspaceFinance [data-type="finance"][data-workspace-action="create"]',{
+      name:'Compra de teste',date:day,amount:'10.00',cadence:'Parcelada',occurrences:'3'
+    });
+    assert.deepEqual(await page.evaluate(()=>workspaceRecords('finance').map(row=>row.amount)),['3.34','3.33','3.33']);
+    await page.locator('#areaButtons button').getByText('Saúde & bebê',{exact:true}).click();
+    await fillWorkspace(page,'#workspaceBaby [data-type="baby"][data-workspace-action="create"]',{
+      name:'Item de enxoval de teste',category:'Enxoval',amount:'12.00',quantity:'2',bought:'1'
+    });
+    assert.match(await page.locator('#workspaceBaby').textContent(),/Item de enxoval de teste/);
+
+    for (const width of [320,390,900,1440]) {
+      await page.setViewportSize({width,height:800});
+      for (const tab of ['inicio','calendario','areas','trabalho']) {
+        await page.locator(`[data-tab="${tab}"]`).click();
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      }
+    }
+    await page.locator('[data-tab="backup"]').click();
+    const downloadPromise = page.waitForEvent('download');
+    await page.locator('#export').click();
+    const download = await downloadPromise;
+    assert.match(download.suggestedFilename(),/karol-os-backup/);
+    const stream = await download.createReadStream();
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    const backup = JSON.parse(Buffer.concat(chunks).toString());
+    assert.equal(backup.workspace.filter(row=>row.type==='finance').length,3);
+    await context.setOffline(true);
+    await page.reload();
+    assert.equal(await page.evaluate(()=>workspaceRecords('finance').length),3);
+    assert.deepEqual(errors,[]);
+    console.log('PASS: seções exclusivas, projeções no calendário e checklist, parcelamento, Matteo, quatro larguras e recarga offline.');
+  } finally {
+    await browser.close();
+    await new Promise(resolve=>fixture.server.close(resolve));
+  }
+})().catch(error=>{console.error(error);process.exitCode=1;});

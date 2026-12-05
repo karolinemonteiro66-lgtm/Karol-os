@@ -76,6 +76,18 @@ if (require.main === module) (async () => {
   assert.equal(removed.row.payload,null);
   const zombie = await apply(db,a,[a,crypto.randomUUID(),'tasks','old',3,null,old,false]);
   assert.equal(zombie.status,'stale');
+  const workspaceMigration = fs.readFileSync(path.join(__dirname, '../supabase/03_workspace.sql'), 'utf8');
+  await db.exec(workspaceMigration);
+  const workspaceOp = [a,crypto.randomUUID(),'workspace','follow-test',0,null,
+    {id:'follow-test',type:'follow',name:'Teste isolado'},false];
+  await assert.rejects(apply(db,a,workspaceOp), {code:'42501'});
+  await db.query('insert into public.karol_workspace_members values ($1)',[a]);
+  assert.equal((await apply(db,a,workspaceOp)).status,'applied');
+  await assert.rejects(apply(db,a,[a,crypto.randomUUID(),'workspace','blocked',0,null,
+    {id:'blocked',type:'baby',category:'Consulta'},false]), {code:'22023'});
+  assert.equal((await role(db,b,db=>db.query("select * from public.karol_records where collection='workspace'"))).rows.length,0);
+  await db.query('delete from public.karol_workspace_members where user_id=$1',[a]);
+  assert.equal((await role(db,a,db=>db.query("select * from public.karol_records where collection='workspace'"))).rows.length,0);
   await db.exec(rollback());
   const [legacy] = (await role(db,a,db=>db.query('select payload from public.karol_os_data'))).rows;
   assert.deepEqual(legacy.payload.tasks,[]);
