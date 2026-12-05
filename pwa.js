@@ -1,6 +1,5 @@
 const installButton = document.getElementById('showInstall');
 const installDialog = document.getElementById('installDialog');
-const updateNotice = document.getElementById('updateNotice');
 const standalone = matchMedia('(display-mode: standalone)');
 let installPrompt;
 
@@ -34,12 +33,6 @@ installButton.addEventListener('click', async () => {
 
 if ('serviceWorker' in navigator) {
   const serviceWorker = navigator.serviceWorker;
-  let controller = serviceWorker.controller;
-  serviceWorker.addEventListener('controllerchange', () => {
-    if (controller && controller !== serviceWorker.controller) updateNotice.hidden = false;
-    controller = serviceWorker.controller;
-  });
-  document.getElementById('applyUpdate').onclick = () => location.reload();
   serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(registration => {
     const checkForUpdate = () => {
       if (navigator.onLine && !document.hidden) registration.update().catch(() => {});

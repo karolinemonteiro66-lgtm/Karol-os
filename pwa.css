@@ -35,13 +35,6 @@ header {
   color: #07513f;
 }
 
-#updateNotice {
-  margin: 0;
-  background: #f8ebce;
-  color: #5e431c;
-  padding: 12px max(16px, calc((100vw - 1100px)/2));
-}
-
 #installDialog {
   width: min(32rem, calc(100% - 2rem));
   max-height: calc(100% - 2rem);
