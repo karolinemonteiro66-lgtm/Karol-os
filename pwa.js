@@ -33,14 +33,21 @@ installButton.addEventListener('click', async () => {
 });
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(registration => {
-    if (registration.waiting && navigator.serviceWorker.controller) updateNotice.hidden = false;
-    registration.addEventListener('updatefound', () => {
-      registration.installing?.addEventListener('statechange', event => {
-        if (event.target.state === 'installed' && navigator.serviceWorker.controller) {
-          updateNotice.hidden = false;
-        }
-      });
-    });
+  const serviceWorker = navigator.serviceWorker;
+  let controller = serviceWorker.controller;
+  serviceWorker.addEventListener('controllerchange', () => {
+    if (controller && controller !== serviceWorker.controller) updateNotice.hidden = false;
+    controller = serviceWorker.controller;
+  });
+  document.getElementById('applyUpdate').onclick = () => location.reload();
+  serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(registration => {
+    const checkForUpdate = () => {
+      if (navigator.onLine && !document.hidden) registration.update().catch(() => {});
+    };
+    window.addEventListener('pageshow', checkForUpdate);
+    window.addEventListener('focus', checkForUpdate);
+    window.addEventListener('online', checkForUpdate);
+    document.addEventListener('visibilitychange', checkForUpdate);
+    checkForUpdate();
   }).catch(error => console.warn('Não foi possível preparar o acesso offline.', error));
 }

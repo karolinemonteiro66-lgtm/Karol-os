@@ -1,6 +1,6 @@
 // Altere a revisão em toda publicação que modificar arquivos do aplicativo.
 const prefix = `karol-os:${self.registration.scope}:`;
-const cacheName = prefix + '4.1.2';
+const cacheName = prefix + '4.1.3';
 const scope = new URL(self.registration.scope);
 const shell = new URL('index.html', scope).href;
 const assets = [
@@ -11,7 +11,7 @@ const assets = [
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache =>
     cache.addAll(assets.map(url => new Request(url, { cache: 'reload' })))
-  ));
+  ).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {
