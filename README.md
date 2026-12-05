@@ -24,7 +24,7 @@ Na primeira conexão, registros locais e da nuvem são reunidos por identificado
 
 Alterações em registros diferentes seguem separadamente. No mesmo registro, campos diferentes são mesclados automaticamente. O checklist diário mescla alterações feitas em datas diferentes e os projetos mesclam etapas pelo ID. Alterações incompatíveis no mesmo campo e exclusão concorrente com edição ficam em **Backup → Minha conta e sincronização**, com as duas versões para revisar. Os demais registros continuam sincronizando. Uma exclusão já sincronizada deixa uma marca no banco para impedir que uma cópia desatualizada ressuscite o registro.
 
-O dispositivo guarda a fila de alterações e os registros locais no mesmo armazenamento do navegador. Sair preserva ambos. No momento, uma instalação já vinculada fica associada a essa conta para que os registros locais não sejam enviados a outra conta. Use perfis do navegador separados para contas diferentes. Limpar o armazenamento do app apaga o que ainda não tiver sido enviado. Exporte um backup dos registros locais antes de reinstalar ou restaurar.
+Em Backup, confira a conta conectada, a última leitura confirmada e use **Sincronizar agora** quando quiser verificar imediatamente. O dispositivo guarda a fila de alterações e os registros locais no mesmo armazenamento do navegador. Sair preserva ambos. No momento, uma instalação já vinculada fica associada a essa conta para que os registros locais não sejam enviados a outra conta. Use perfis do navegador separados para contas diferentes. Limpar o armazenamento do app apaga o que ainda não tiver sido enviado. Exporte um backup dos registros locais antes de reinstalar ou restaurar.
 
 Em uma instalação vinculada, importar backup adiciona registros sem apagar os ausentes. Se o backup traz outra versão do mesmo registro, o app pede revisão individual. No modo local, a importação mantém o comportamento de substituição com confirmação.
 
@@ -59,7 +59,7 @@ Para repetir os testes, execute `npm ci`, `npx playwright-core install chromium`
 
 ## Evolução da central — branch de desenvolvimento
 
-A produção segue na versão 4.0. A branch `evolucao-central` contém a revisão de calendário e os novos módulos. Nenhuma configuração do Google Cloud nem a migração 03 foi aplicada ao projeto ativo.
+A revisão 4.1 é preparada na branch `evolucao-central` contém a revisão de calendário e os novos módulos. Nenhuma configuração do Google Cloud nem a migração 03 foi aplicada ao projeto ativo.
 
 ### Estrutura e vínculos
 

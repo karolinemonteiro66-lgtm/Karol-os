@@ -11,6 +11,8 @@ let timer;
 let busy = false;
 let signingOut = false;
 let cloudError = '';
+let lastCloudCheck;
+let syncRequested = false;
 let shownConflicts;
 let workspaceAccess;
 let workspaceAccessRequest;
@@ -46,7 +48,7 @@ function statusForState() {
     detail = cloudError;
   } else if (cloudUser) {
     short = conflicts ? `${conflicts} registro(s) para revisar` :
-      busy || pending || !sync ? 'Sincronizando…' : 'Sincronizado';
+      busy || pending || !lastCloudCheck ? 'Sincronizando…' : 'Sincronizado';
     detail = conflicts ? 'Revise os registros abaixo. Os demais continuam sincronizando.' :
       pending ? `${pending} alteração(ões) pendente(s) neste aparelho.` : short;
   } else if (!sb) {
@@ -55,6 +57,11 @@ function statusForState() {
   }
   $('status').textContent = short;
   $('cloudState').textContent = detail;
+  $('cloudAccount').textContent = cloudUser?.email ? 'Conta Google · ' + cloudUser.email : '';
+  $('cloudLastCheck').textContent = lastCloudCheck
+    ? 'Última leitura confirmada · ' + lastCloudCheck.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}) : '';
+  $('cloudSyncNow').hidden = !cloudUser;
+  $('cloudSyncNow').disabled = busy || !navigator.onLine || sync && sync.user !== cloudUser?.id;
   $('googleLogin').hidden = Boolean(cloudUser);
   $('googleLogin').disabled = !sb || !navigator.onLine || busy || signingOut;
   $('googleLogout').hidden = !cloudUser;
@@ -192,9 +199,9 @@ async function pullPage(user) {
     .select('collection,record_id,payload,revision,change_id')
     .eq('user_id', user).gt('change_id', cursor).order('change_id').limit(pageSize)
     .abortSignal(requestTimeout());
-  if (!stillCurrent(user) || sync.cursor !== cursor) return false;
+  if (!stillCurrent(user) || sync.cursor !== cursor) return null;
   if (error) throw error;
-  if (!rows.length) return false;
+  if (!rows.length) return {more:false};
   const state = structuredClone(sync);
   let payload = data;
   const queued = new Set(state.queue.map(item => item.key));
@@ -223,11 +230,12 @@ async function pullPage(user) {
     }
   }
   persistLocal(normalizeData(payload), state);
-  return rows.length === pageSize;
+  return {more:rows.length === pageSize};
 }
 
 async function syncCloud() {
-  if (busy || signingOut || !cloudUser || !navigator.onLine || storageFailed ||
+  if (busy) { syncRequested = true; return; }
+  if (signingOut || !cloudUser || !navigator.onLine || storageFailed ||
       (sync && sync.user !== cloudUser.id)) return;
   busy = true;
   cloudError = '';
@@ -261,7 +269,11 @@ async function syncCloud() {
     }
     if (!stillCurrent(user)) return;
     if (sync.queue.length && !cloudError) scheduleSync(25);
-    else if (await pullPage(user) || (stillCurrent(user) && sync.queue.length && !cloudError)) scheduleSync(25);
+    else {
+      const page = await pullPage(user);
+      if (page && !page.more) lastCloudCheck = new Date();
+      if (page?.more || (stillCurrent(user) && sync.queue.length && !cloudError)) scheduleSync(25);
+    }
     render();
   } catch (error) {
     if (cloudUser?.id !== user) return;
@@ -272,6 +284,10 @@ async function syncCloud() {
   } finally {
     busy = false;
     statusForState();
+    if (syncRequested) {
+      syncRequested = false;
+      scheduleSync();
+    }
   }
 }
 
@@ -289,11 +305,13 @@ function startCloud() {
       cloudUser = session?.user;
       if (event === 'INITIAL_SESSION' || cloudUser?.id !== previous) {
         workspaceAccess = undefined;
+        lastCloudCheck = undefined;
         cloudError = '';
         statusForState();
         scheduleSync();
       }
     });
+    $('cloudSyncNow').onclick = syncCloud;
     $('googleLogin').onclick = async () => {
       const { error } = await sb.auth.signInWithOAuth({
         provider: 'google', options: { redirectTo: liveOrigin + '/Karol-os/' }

@@ -30,7 +30,7 @@ async function startFixture(enableCloud = true) {
 const exp = Math.floor(Date.now()/1000)+3600;
 const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 const session = id => ({access_token:[encode({alg:'HS256',typ:'JWT'}),encode({sub:id,exp,aud:'authenticated'}),'c2ln'].join('.'),
-  refresh_token:'test',expires_at:exp,expires_in:3600,token_type:'bearer',user:{id,aud:'authenticated'}});
+  refresh_token:'test',expires_at:exp,expires_in:3600,token_type:'bearer',user:{id,aud:'authenticated',email:id+'@example.test'}});
 const timeout = 12000;
 const locally = (page, fn, arg) => page.evaluate(fn, arg);
 const wait = (page, fn, arg) => page.waitForFunction(fn,arg,{timeout});
@@ -117,6 +117,11 @@ if (require.main === module) (async () => {
     const two = await device(a);
     const other = await device(b);
     await wait(two.page,()=>data.tasks.some(task=>task.name==='Só local'));
+    assert.equal(await two.page.locator('#cloudAccount').textContent(),'Conta Google · '+a+'@example.test');
+    assert.match(await two.page.locator('#cloudLastCheck').textContent(),/Última leitura confirmada/);
+    await two.page.locator('[data-tab="backup"]').click();
+    await two.page.locator('#cloudSyncNow').click();
+    await saved(two.page,'Sincronizado');
     await wait(other.page,()=>data.tasks.length===0);
 
     // Duas alterações independentes no mesmo registro e uma criação em paralelo.
