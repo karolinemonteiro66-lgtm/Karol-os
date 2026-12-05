@@ -1,5 +1,8 @@
 (() => {
   'use strict';
+  // O identificador de cliente web é público. O segredo permanece no Google Cloud.
+  const officialClient = location.origin === 'https://karolinemonteiro66-lgtm.github.io'
+    ? '332130510603-07ok1rig7038kcq8420rouufannsf9fc.apps.googleusercontent.com' : '';
   const scope = 'https://www.googleapis.com/auth/calendar.app.created';
   const base = 'https://www.googleapis.com/calendar/v3';
   const timezone = 'America/Sao_Paulo';
@@ -14,7 +17,7 @@
   const notify = message => { $('googleCalendarStatus').textContent = message; };
 
   function storeSettings() {
-    settings.client = $('calendarClientId').value.trim();
+    settings.client = officialClient || $('calendarClientId').value.trim();
     settings.calendar = $('calendarSelectedId').value.trim();
     localStorage.setItem(settingsKey, JSON.stringify(settings));
   }
@@ -45,7 +48,9 @@
     }
     credentials = response.token;
     expiry = Date.now() + Math.max(0,Number(response.expires) - 30) * 1000;
-    notify('Conta conectada nesta sessão. Informe o ID ou crie o calendário exclusivo do LIFE PLANNER.');
+    notify(settings.calendar
+      ? 'Conta conectada nesta sessão. Toque em Sincronizar agora.'
+      : 'Conta conectada nesta sessão. Toque em Criar calendário exclusivo.');
   });
 
   async function request(path, options = {}) {
@@ -240,7 +245,12 @@
     } finally { running = false; }
   }
 
-  $('calendarClientId').value = settings.client || '';
+  $('calendarClientId').value = officialClient || settings.client || '';
+  $('googleCalendarTechnicalSettings').open = !officialClient;
+  if (officialClient) {
+    $('calendarClientId').closest('label').hidden = true;
+    notify('Toque em Conectar Google Agenda para autorizar o calendário exclusivo.');
+  }
   $('calendarSelectedId').value = settings.calendar || '';
   $('googleCalendarConnect').onclick = connect;
   $('googleCalendarCreate').onclick = createCalendar;

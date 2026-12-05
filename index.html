@@ -82,8 +82,8 @@
 <section class="card wide hidden" data-page="calendario"><div class="nav" style="justify-content:space-between"><h2 id="monthTitle">Calendário</h2><div class="nav"><button class="alt" id="monthPrev">← Mês</button><button class="alt" id="monthNow">Hoje</button><button class="alt" id="monthNext">Mês →</button></div></div><div class="calendar" id="monthGrid"></div></section>
 <section class="card wide hidden" data-page="calendario"><details><summary>Google Agenda</summary>
 <p class="muted">Use um calendário exclusivo criado pelo LIFE PLANNER. Seu login Google no aplicativo continua separado desta autorização.</p>
-<label>ID de cliente OAuth<input id="calendarClientId" autocomplete="off"></label>
-<label>ID do calendário exclusivo<input id="calendarSelectedId" autocomplete="off"></label>
+<details id="googleCalendarTechnicalSettings"><summary>Configuração avançada</summary><label>ID de cliente OAuth<input id="calendarClientId" autocomplete="off"></label>
+<label>ID do calendário exclusivo<input id="calendarSelectedId" autocomplete="off"></label></details>
 <div class="rowbtn"><button id="googleCalendarConnect" type="button">Conectar Google Agenda</button>
 <button id="googleCalendarCreate" class="alt" type="button">Criar calendário exclusivo</button>
 <button id="googleCalendarSync" class="alt" type="button">Sincronizar agora</button>
