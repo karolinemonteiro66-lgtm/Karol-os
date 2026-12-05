@@ -80,6 +80,28 @@ async function fillWorkspace(page, selector, fields) {
       name:'Compra de teste',date:day,amount:'10.00',cadence:'Parcelada',occurrences:'3'
     });
     assert.deepEqual(await page.evaluate(()=>workspaceRecords('finance').map(row=>row.amount)),['3.34','3.33','3.33']);
+    await fillWorkspace(page,'#workspaceFinance [data-type="card"][data-workspace-action="create"]',{
+      name:'Cartão de teste',closingDay:'31',dueDay:'31'
+    });
+    const card = await page.evaluate(()=>workspaceRecords('card')[0].id);
+    await fillWorkspace(page,'#workspaceFinance [data-type="finance"][data-workspace-action="create"]',{
+      name:'Compra no cartão',cardId:card,purchaseDate:day,amount:'40.00',nature:'Variável'
+    });
+    const due = await page.evaluate(()=>workspaceRecords('finance').find(row=>row.cardId).date);
+    await page.locator('#workspaceFinanceMonth').fill(due.slice(0,7));
+    await page.locator('#workspaceFinanceMonth').dispatchEvent('change');
+    await page.locator('summary').filter({hasText:'Cartão de teste ·'}).click();
+    await fillWorkspace(page,'#workspaceFinance [data-workspace-action="payInvoice"]',{amount:'40.00',realized:day});
+    const moneyCheck = await page.evaluate(()=>{
+      const ledger = workspaceRecords('finance');
+      const invoices = financeInvoices(ledger,workspaceRecords('cardPayment'));
+      const cash = financeCashEntries(ledger,invoices);
+      return {remaining:invoices[0].total-invoices[0].paid,
+        cashOut:cash.filter(row=>row.status==='Realizada').reduce((sum,row)=>sum+amountInCents(row.amount),0),
+        direct:cash.filter(row=>row.name==='Compra no cartão').length,
+        monthClamped:financeCardDue('2027-01-31',31,31)};
+    });
+    assert.deepEqual(moneyCheck,{remaining:0,cashOut:4000,direct:0,monthClamped:'2027-02-28'});
     await page.locator('#areaButtons button').getByText('Saúde & bebê',{exact:true}).click();
     await fillWorkspace(page,'#workspaceBaby [data-type="baby"][data-workspace-action="create"]',{
       name:'Item de enxoval de teste',category:'Enxoval',amount:'12.00',quantity:'2',bought:'1'
@@ -102,10 +124,10 @@ async function fillWorkspace(page, selector, fields) {
     const chunks = [];
     for await (const chunk of stream) chunks.push(chunk);
     const backup = JSON.parse(Buffer.concat(chunks).toString());
-    assert.equal(backup.workspace.filter(row=>row.type==='finance').length,3);
+    assert.equal(backup.workspace.filter(row=>row.type==='finance').length,4);
     await context.setOffline(true);
     await page.reload();
-    assert.equal(await page.evaluate(()=>workspaceRecords('finance').length),3);
+    assert.equal(await page.evaluate(()=>workspaceRecords('finance').length),4);
     assert.deepEqual(errors,[]);
     console.log('PASS: seções exclusivas, projeções no calendário e checklist, parcelamento, Matteo, quatro larguras e recarga offline.');
   } finally {

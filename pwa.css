@@ -156,3 +156,5 @@ button:disabled {
 .workspace-chart progress { width:100%; accent-color:#075c48; }
 .record-reminder { border:1px solid #d7e1d9; border-radius:8px; margin:12px 0; }
 #editDialog #editRemind,#editDialog #editGoogle { display:inline; width:auto; }
+.finance-day { border-top:1px solid #e4ebe5; padding:8px 0; display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 14px; }
+.finance-day .miniStats { margin:0; }

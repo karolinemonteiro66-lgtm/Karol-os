@@ -64,7 +64,7 @@ function workspaceCalendar() {
       add(record, 'due', record.date, 'Retorno · ', record.area || 'Pessoal');
       if (!record.checklist && record.followDate !== record.date) add(record, 'chase', record.followDate, 'Cobrar · ', record.area || 'Pessoal');
     }
-    if (record.type === 'finance' && record.status === 'Prevista') add(record, 'due', record.date, '', 'Finanças');
+    if (record.type === 'finance' && !record.cardId && record.status === 'Prevista') add(record, 'due', record.date, '', 'Finanças');
     if (record.type === 'operations' && record.status !== 'Concluída') add(record, 'due', record.date, '', 'Negócios', record.time);
     if (record.type === 'baby' && record.date) add(record, 'due', record.date, '', 'Saúde & bebê', record.time);
   }
