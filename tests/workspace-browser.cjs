@@ -76,6 +76,11 @@ async function fillWorkspace(page, selector, fields) {
 
     await page.locator('[data-tab="areas"]').click();
     await page.locator('#areaButtons button').getByText('Finanças',{exact:true}).click();
+    assert.equal(await page.locator('#workspaceFinance').isVisible(),true);
+    const financeTab = page.locator('#tabs [data-tab="tarefas"] + [data-tab="financas"]');
+    await financeTab.click();
+    assert.equal(await financeTab.getAttribute('aria-current'),'page');
+    assert.equal(await page.locator('#workspaceFinance').isVisible(),true);
     await fillWorkspace(page,'#workspaceFinance [data-type="finance"][data-workspace-action="create"]',{
       name:'Compra de teste',date:day,amount:'10.00',cadence:'Parcelada',occurrences:'3'
     });
@@ -102,6 +107,7 @@ async function fillWorkspace(page, selector, fields) {
         monthClamped:financeCardDue('2027-01-31',31,31)};
     });
     assert.deepEqual(moneyCheck,{remaining:0,cashOut:4000,direct:0,monthClamped:'2027-02-28'});
+    await page.locator('[data-tab="areas"]').click();
     await page.locator('#areaButtons button').getByText('Saúde & bebê',{exact:true}).click();
     await fillWorkspace(page,'#workspaceBaby [data-type="baby"][data-workspace-action="create"]',{
       name:'Item de enxoval de teste',category:'Enxoval',amount:'12.00',quantity:'2',bought:'1'

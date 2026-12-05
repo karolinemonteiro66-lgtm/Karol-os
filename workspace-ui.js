@@ -362,8 +362,9 @@ function renderWorkspace() {
       ${currentCompany.team ? workspacePanel('staff',{rows:workspaceRecords('staff').filter(row => row.companyKey === currentCompany.key)}) : ''}
       ${currentCompany.marketing ? '<p class="muted">Use publicações, relatórios e tráfego pago nas demandas desta empresa.</p>' : ''}`;
   }
-  $('workspaceFinance').hidden = area !== 'Finanças' || Boolean(settings.hideFinance);
-  if (area === 'Finanças') $('workspaceFinanceBody').innerHTML = financePanel();
+  const showFinance = tab === 'financas' || (tab === 'areas' && area === 'Finanças' && !settings.hideFinance);
+  $('workspaceFinance').hidden = !showFinance;
+  if (showFinance) $('workspaceFinanceBody').innerHTML = financePanel();
   $('workspaceBaby').hidden = area !== 'Saúde & bebê' || Boolean(settings.hideBaby);
   if (area === 'Saúde & bebê') {
     $('workspaceBabyBody').innerHTML = `<p>Fase · ${esc(workspaceRecords('babySettings')[0]?.phase || 'Gestação')}</p>
