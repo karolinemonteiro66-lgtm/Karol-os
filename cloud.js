@@ -3,8 +3,111 @@ const SUPABASE_URL='https://lbsfawogmoclhvuhxylq.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY='sb_publishable_CK0-uED0ONso4slnM275Yw_fy8lrMMa';
 
 const liveOrigin = 'https://karolinemonteiro66-lgtm.github.io';
-const table = 'karol_os_data';
-const refreshInterval = 30_000;
+const refreshInterval = 20_000;
+const pageSize = 100;
+let sb;
+let cloudUser;
+let timer;
+let busy = false;
+let signingOut = false;
+let cloudError = '';
+let shownConflicts;
+
+function statusForState() {
+  const conflicts = Object.keys(sync?.conflicts ?? {}).length;
+  const pending = sync?.queue.length ?? 0;
+  let short = 'Modo local';
+  let detail = 'Entre com Google para sincronizar seus registros automaticamente.';
+  if (storageFailed) {
+    short = 'Verifique o armazenamento';
+    detail = 'Os dados em memória podem ser exportados pelo botão de backup.';
+  } else if (!navigator.onLine) {
+    short = 'Offline';
+    detail = 'Os registros ficam no aparelho. Alterações pendentes serão enviadas ao reconectar.';
+  } else if (sb && cloudUser && sync && sync.user !== cloudUser.id) {
+    short = 'Outra conta neste aparelho';
+    detail = 'Saia e entre com a conta vinculada aos registros locais para sincronizar.';
+  } else if (cloudError) {
+    short = 'Sincronização indisponível';
+    detail = cloudError;
+  } else if (cloudUser) {
+    short = conflicts ? `${conflicts} registro(s) para revisar` :
+      busy || pending || !sync ? 'Sincronizando…' : 'Sincronizado';
+    detail = conflicts ? 'Revise os registros abaixo. Os demais continuam sincronizando.' :
+      pending ? `${pending} alteração(ões) pendente(s) neste aparelho.` : short;
+  } else if (!sb) {
+    short = 'Modo de prévia';
+    detail = 'A prévia mantém os registros neste navegador.';
+  }
+  $('status').textContent = short;
+  $('cloudState').textContent = detail;
+  $('googleLogin').hidden = Boolean(cloudUser);
+  $('googleLogin').disabled = !sb || !navigator.onLine || busy || signingOut;
+  $('googleLogout').hidden = !cloudUser;
+  $('googleLogout').disabled = signingOut || !navigator.onLine;
+  showConflicts();
+}
+
+function showConflicts() {
+  const list = $('syncConflicts');
+  const conflicts = sync?.conflicts ?? {};
+  const signature = JSON.stringify(conflicts);
+  if (shownConflicts === signature) return;
+  shownConflicts = signature;
+  const open = new Set([...list.querySelectorAll('details[open]')].map(panel => panel.dataset.key));
+  list.replaceChildren();
+  const entries = Object.entries(conflicts);
+  list.hidden = !entries.length;
+  for (const [key, versions] of entries) {
+    const panel = document.createElement('details');
+    panel.dataset.key = key;
+    panel.open = open.has(key);
+    const title = document.createElement('summary');
+    const current = versions.local ?? versions.remote;
+    title.textContent = current?.name || current?.title || current?.text || 'Registro para revisar';
+    panel.append(title);
+    const merged = conflictChoices(versions);
+    for (const [side, caption] of [['local', 'Usar versão deste aparelho'], ['remote', 'Usar versão sincronizada']]) {
+      const choice = document.createElement('div');
+      const fields = document.createElement('pre');
+      const record = merged[side];
+      fields.textContent = record === null ? 'Registro excluído' : JSON.stringify(record, null, 2);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = caption;
+      button.onclick = () => resolveConflict(key, side);
+      choice.append(fields, button);
+      panel.append(choice);
+    }
+    list.append(panel);
+  }
+}
+
+function resolveConflict(key, side) {
+  const conflict = sync?.conflicts[key];
+  if (!conflict) return;
+  try {
+    const state = structuredClone(sync);
+    const merged = conflictChoices(conflict)[side];
+    delete state.conflicts[key];
+    if (!sameValue(merged, conflict.remote)) {
+      const operation = makeOperation(key, conflict.remote, merged, conflict.remote === null);
+      operation.revision = conflict.revision;
+      state.queue.push(operation);
+    }
+    persistLocal(setLocalRecord(data, key, merged), state);
+    render();
+    statusForState();
+    scheduleSync();
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+function scheduleSync(delay = 450) {
+  clearTimeout(timer);
+  timer = setTimeout(syncCloud, delay);
+}
 
 function requestTimeout() {
   if (AbortSignal.timeout) return AbortSignal.timeout(15_000);
@@ -12,271 +115,195 @@ function requestTimeout() {
   setTimeout(() => controller.abort(), 15_000);
   return controller.signal;
 }
-let sb;
-let cloudUser;
-let busy = false;
-let timer;
-let conflict = false;
-let signingOut = false;
-let importGeneration = 0;
 
-function cloudStatus(short, detail = short) {
-  $('status').textContent = short;
-  $('cloudState').textContent = detail;
+function stillCurrent(user) {
+  return cloudUser?.id === user && sync?.user === user &&
+    !storageFailed && localStorage.getItem(key) === savedRaw;
 }
 
-function controls() {
-  $('googleLogin').disabled = !sb || !navigator.onLine || busy || signingOut;
-  $('googleLogin').hidden = Boolean(cloudUser);
-  $('googleLogout').hidden = !cloudUser;
-  $('googleLogout').disabled = busy || signingOut || !navigator.onLine;
-  $('cloudUpload').disabled = !cloudUser || busy || signingOut || !navigator.onLine || storageFailed;
-  $('cloudDownload').disabled = $('cloudUpload').disabled;
+function recordVersion(row) {
+  return Number(row?.revision ?? 0);
 }
 
-function statusForState() {
-  if (storageFailed) {
-    cloudStatus('Verifique os dados locais', 'O armazenamento local precisa de atenção. Exporte um backup antes de continuar.');
-  } else if (!navigator.onLine) {
-    cloudStatus('Offline', 'Os registros continuam no aparelho. A sincronização será retomada quando a conexão voltar.');
-  } else if (!cloudUser) {
-    cloudStatus('Modo local', 'Entre com Google para ativar a sincronização entre aparelhos.');
-  } else if (sync?.user !== cloudUser.id) {
-    cloudStatus('Escolha os dados iniciais', 'Escolha se quer carregar os registros da nuvem ou enviar os deste aparelho.');
-  } else if (conflict) {
-    cloudStatus('Sincronização pausada', 'Há alterações locais e uma versão diferente na nuvem. Exporte um backup e escolha qual versão manter.');
-  } else {
-    cloudStatus(sync.dirty ? 'Alterações pendentes' : 'Google conectado');
-  }
-  controls();
+function rememberVersion(state, key, row) {
+  state.versions[key] = recordVersion(row) * (row?.payload ? 1 : -1);
 }
 
-function scheduleSync() {
-  clearTimeout(timer);
-  timer = setTimeout(syncCloud, 700);
-}
-
-async function readCloud(user) {
-  const { data: record, error } = await sb.from(table)
-    .select('payload,updated_at').eq('user_id', user)
-    .abortSignal(requestTimeout()).maybeSingle();
+async function pushOperation(user, operation) {
+  const [collection, id] = JSON.parse(operation.key);
+  const version = operation.revision ?? Math.abs(sync.versions[operation.key] ?? 0);
+  const { data: result, error } = await sb.rpc('karol_apply', {
+    p_user: user, p_operation: operation.id, p_collection: collection, p_record: id,
+    p_revision: version, p_base: operation.base, p_next: operation.next, p_restore: operation.restore
+  }).abortSignal(requestTimeout());
+  if (!stillCurrent(user) || sync.queue[0]?.id !== operation.id) return false;
   if (error) throw error;
-  return record;
-}
 
-function readPayload(record) {
-  const value = record?.payload;
-  if (!value || !Array.isArray(value.events) || !Array.isArray(value.tasks) ||
-      !Number.isFinite(Date.parse(record.updated_at))) {
-    throw new Error('Os dados da nuvem têm um formato inesperado.');
-  }
-  return normalizeData(value);
-}
+  const state = structuredClone(sync);
+  const row = result.row;
+  const revision = recordVersion(row);
+  const remote = row?.payload ?? null;
+  const key = operation.key;
+  let payload = data;
 
-async function writeCloud(user, snapshot, expectedVersion) {
-  // Uma atualização só atinge a linha caso a revisão ainda seja a que lemos.
-  const previousTime = Date.parse(expectedVersion);
-  const time = Number.isFinite(previousTime) ? Math.max(Date.now(), previousTime + 1) : Date.now();
-  const revision = new Date(time).toISOString();
-  const fields = { payload: snapshot, updated_at: revision };
-  if (expectedVersion === undefined) {
-    const { data: record, error } = await sb.from(table)
-      .insert({ ...fields, user_id: user }).select('updated_at')
-      .abortSignal(requestTimeout()).single();
-    if (error?.code === '23505') return null;
-    if (error) throw error;
-    return record;
-  }
-
-  const update = sb.from(table).update(fields).eq('user_id', user);
-  const matching = expectedVersion === null
-    ? update.is('updated_at', null)
-    : update.eq('updated_at', expectedVersion);
-  const { data: record, error } = await matching.select('updated_at')
-    .abortSignal(requestTimeout()).maybeSingle();
-  if (error) throw error;
-  return record;
-}
-
-async function runCloud(action) {
-  if (!cloudUser || busy || signingOut || !navigator.onLine || storageFailed) return;
-  busy = true;
-  controls();
-  const user = cloudUser.id;
-  try {
-    await action(user);
-  } catch (error) {
-    console.warn('Sincronização do KAROL OS:', error.message);
-    if (cloudUser?.id === user) {
-      cloudStatus('Falha na sincronização', 'Os registros continuam no aparelho. Confira a conexão e tente novamente.');
+  if (result.status === 'stale' && !sameValue(remote, operation.next)) {
+    const merged = mergeValues(operation.base, operation.next, remote);
+    const resurrection = revision > 0 && remote === null && operation.next !== null &&
+      operation.base === null && (!operation.restore || version !== revision);
+    if (!merged.conflict && !resurrection) {
+      state.queue[0] = {
+        ...operation, base: remote, next: merged.local, revision,
+        intentBase: Object.hasOwn(operation, 'intentBase') ? operation.intentBase : operation.base
+      };
+      rememberVersion(state, key, row);
+      persistLocal(payload, state);
+      return true;
     }
-  } finally {
-    busy = false;
-    controls();
+    const local = mapRecords(data).get(key) ?? null;
+    state.queue = state.queue.filter(item => item.key !== key);
+    const base = Object.hasOwn(operation, 'intentBase') ? operation.intentBase : operation.base;
+    state.conflicts[key] = { base, local, remote, revision };
+  } else {
+    state.queue.shift();
+    if (!state.queue.some(item => item.key === key)) payload = setLocalRecord(data, key, remote);
   }
+  rememberVersion(state, key, row);
+  persistLocal(payload, state);
+  return true;
 }
 
-function markConflict() {
-  conflict = true;
-  statusForState();
+async function pullPage(user) {
+  const cursor = sync.cursor;
+  const { data: rows, error } = await sb.from('karol_records')
+    .select('collection,record_id,payload,revision,change_id')
+    .eq('user_id', user).gt('change_id', cursor).order('change_id').limit(pageSize)
+    .abortSignal(requestTimeout());
+  if (!stillCurrent(user) || sync.cursor !== cursor) return false;
+  if (error) throw error;
+  if (!rows.length) return false;
+  const state = structuredClone(sync);
+  let payload = data;
+  const queued = new Set(state.queue.map(item => item.key));
+
+  for (const row of rows) {
+    const key = recordKey(row.collection, row.record_id);
+    const revision = recordVersion(row);
+    state.cursor = Number(row.change_id);
+    if (revision < Math.abs(state.versions[key] ?? 0)) continue;
+    if (queued.has(key)) continue; // O RPC revalida base e revisão antes de gravar.
+    rememberVersion(state, key, row);
+    if (state.conflicts[key]) {
+      const conflict = state.conflicts[key];
+      conflict.remote = row.payload;
+      conflict.revision = revision;
+      const choices = conflictChoices(conflict);
+      if (!choices.conflict) {
+        delete state.conflicts[key];
+        payload = setLocalRecord(payload, key, choices.local);
+        if (!sameValue(choices.local, row.payload)) {
+          state.queue.push(makeOperation(key, row.payload, choices.local));
+        }
+      }
+    } else {
+      payload = setLocalRecord(payload, key, row.payload);
+    }
+  }
+  persistLocal(normalizeData(payload), state);
+  return rows.length === pageSize;
 }
 
 async function syncCloud() {
-  if (!cloudUser || sync?.user !== cloudUser.id || conflict) return;
-  await runCloud(async user => {
-    const raw = savedRaw;
-    const baseline = sync;
-    const record = await readCloud(user);
-    if (cloudUser?.id !== user || sync?.user !== user || storageFailed) return;
-    if (raw !== savedRaw) {
-      scheduleSync();
-      return;
+  if (busy || signingOut || !cloudUser || !navigator.onLine || storageFailed ||
+      (sync && sync.user !== cloudUser.id)) return;
+  busy = true;
+  cloudError = '';
+  statusForState();
+  const user = cloudUser.id;
+  try {
+    if (!sync) {
+      // Verifica a disponibilidade do esquema antes de vincular os registros locais.
+      const { error } = await sb.from('karol_records').select('record_id')
+        .eq('user_id', user).limit(1).abortSignal(requestTimeout());
+      if (error) throw error;
+      if (cloudUser?.id !== user || sync || storageFailed) return;
+      persistLocal(data, initialSync(user, data));
     }
-
-    if (!record || record.updated_at !== baseline.version) {
-      if (baseline.dirty || !record) {
-        markConflict();
-        return;
-      }
-      persistLocal(readPayload(record), { user, version: record.updated_at, dirty: false });
-      render();
-    } else if (baseline.dirty) {
-      const snapshot = data;
-      const written = await writeCloud(user, snapshot, baseline.version);
-      if (cloudUser?.id !== user || storageFailed || sync?.user !== user ||
-          sync.version !== baseline.version) return;
-      if (!written) {
-        markConflict();
-        return;
-      }
-      persistLocal(data, { user, version: written.updated_at, dirty: raw !== savedRaw });
+    for (let count = 0; count < 30 && stillCurrent(user) && sync.queue.length; count++) {
+      if (!await pushOperation(user, sync.queue[0])) return;
     }
-    if (sync.dirty) {
-      cloudStatus('Alterações pendentes');
-      scheduleSync();
-    } else {
-      cloudStatus('Sincronizado');
-    }
-  });
+    if (!stillCurrent(user)) return;
+    if (sync.queue.length) scheduleSync(25);
+    else if (await pullPage(user) || (stillCurrent(user) && sync.queue.length)) scheduleSync(25);
+    render();
+  } catch (error) {
+    if (cloudUser?.id !== user) return;
+    cloudError = ['PGRST204', 'PGRST205', 'PGRST202', '42P01', '42501'].includes(error.code)
+      ? 'A sincronização desta versão aguarda a configuração do banco. Os registros locais estão disponíveis.'
+      : 'Os registros continuam no aparelho. Uma nova tentativa será feita automaticamente.';
+    console.warn('Sincronização do KAROL OS:', error.code || error.name);
+  } finally {
+    busy = false;
+    statusForState();
+  }
 }
-
-$('cloudUpload').onclick = () => runCloud(async user => {
-  const current = await readCloud(user);
-  if (cloudUser?.id !== user || storageFailed) return;
-  if (!confirm(current
-    ? 'Substituir os registros da nuvem pelos deste aparelho? Exporte um backup antes de continuar.'
-    : 'Enviar os registros deste aparelho para iniciar a sincronização?')) return;
-  const raw = savedRaw;
-  const generation = importGeneration;
-  const written = await writeCloud(user, data, current?.updated_at);
-  if (cloudUser?.id !== user || storageFailed) return;
-  if (!written) {
-    markConflict();
-    return;
-  }
-  // Uma importação feita durante a requisição exige nova escolha do usuário.
-  if (generation !== importGeneration) return;
-  const dirty = raw !== savedRaw;
-  persistLocal(data, { user, version: written.updated_at, dirty });
-  conflict = false;
-  cloudStatus(dirty ? 'Alterações pendentes' : 'Sincronizado');
-  if (dirty) scheduleSync();
-});
-
-$('cloudDownload').onclick = () => runCloud(async user => {
-  const raw = savedRaw;
-  const record = await readCloud(user);
-  if (cloudUser?.id !== user || storageFailed) return;
-  if (!record) {
-    cloudStatus('Nuvem sem registros', 'Use “Enviar dados deste aparelho” para iniciar a sincronização.');
-    return;
-  }
-  if (raw !== savedRaw) {
-    cloudStatus('Os registros locais mudaram', 'Tente carregar novamente depois de salvar suas alterações.');
-    return;
-  }
-  const payload = readPayload(record);
-  if (!confirm('Substituir os registros deste aparelho pelos da nuvem? Exporte um backup antes de continuar.')) return;
-  persistLocal(payload, { user, version: record.updated_at, dirty: false });
-  conflict = false;
-  render();
-  cloudStatus('Sincronizado');
-});
 
 function startCloud() {
   if (location.origin !== liveOrigin || !['/Karol-os/', '/Karol-os/index.html'].includes(location.pathname)) {
-    cloudStatus('Modo de prévia', 'A prévia usa apenas os dados locais deste navegador. A conta Google e a nuvem ficam disponíveis no endereço oficial.');
+    statusForState();
     return;
   }
   try {
     sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
     });
-
-    sb.auth.onAuthStateChange((_event, session) => {
+    sb.auth.onAuthStateChange((event, session) => {
       const previous = cloudUser?.id;
       cloudUser = session?.user;
-      if (_event !== 'INITIAL_SESSION' && cloudUser?.id === previous) return;
-      conflict = false;
-      statusForState();
-      scheduleSync();
-    });
-
-    $('googleLogin').onclick = async () => {
-      const { error } = await sb.auth.signInWithOAuth({
-        provider: 'google', options: { redirectTo: liveOrigin + '/Karol-os/' }
-      });
-      if (error) cloudStatus('Falha ao entrar', 'Não foi possível abrir o login com Google. Tente novamente.');
-    };
-
-    $('googleLogout').onclick = async () => {
-      if (sync?.user === cloudUser?.id && sync?.dirty &&
-          !confirm('Há alterações pendentes neste aparelho. Sair e manter essas alterações locais?')) return;
-      signingOut = true;
-      controls();
-      try {
-        const { error } = await sb.auth.signOut({ scope: 'local' });
-        if (error) throw error;
-      } catch {
-        cloudStatus('Falha ao sair', 'Não foi possível encerrar a sessão. Tente novamente.');
-      } finally {
-        signingOut = false;
-        controls();
-      }
-    };
-
-    window.addEventListener('karol-save', () => {
-      if (sync?.user && sync.user === cloudUser?.id) {
+      if (event === 'INITIAL_SESSION' || cloudUser?.id !== previous) {
+        cloudError = '';
         statusForState();
         scheduleSync();
       }
     });
-    window.addEventListener('karol-import', () => {
-      importGeneration++;
-      conflict = false;
+    $('googleLogin').onclick = async () => {
+      const { error } = await sb.auth.signInWithOAuth({
+        provider: 'google', options: { redirectTo: liveOrigin + '/Karol-os/' }
+      });
+      if (error) {
+        cloudError = 'Não foi possível abrir o login com Google. Tente novamente.';
+        statusForState();
+      }
+    };
+    $('googleLogout').onclick = async () => {
+      signingOut = true;
       statusForState();
-    });
-    window.addEventListener('karol-local-update', () => {
-      if (!sync) importGeneration++;
-      conflict = false;
-      statusForState();
-      scheduleSync();
-    });
+      try {
+        const { error } = await sb.auth.signOut({ scope: 'local' });
+        if (error) throw error;
+      } catch {
+        cloudError = 'Não foi possível encerrar a sessão. Tente novamente.';
+      } finally {
+        signingOut = false;
+        statusForState();
+      }
+    };
+    for (const event of ['karol-save', 'karol-import', 'karol-local-update', 'online', 'focus']) {
+      window.addEventListener(event, () => {
+        statusForState();
+        scheduleSync();
+      });
+    }
     window.addEventListener('offline', statusForState);
-    window.addEventListener('online', () => {
-      statusForState();
-      scheduleSync();
-    });
-    window.addEventListener('focus', scheduleSync);
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) scheduleSync();
     });
     setInterval(() => {
       if (!document.hidden) syncCloud();
     }, refreshInterval);
-    controls();
+    statusForState();
   } catch {
-    cloudStatus('Nuvem indisponível', 'Use o modo local e tente abrir o aplicativo novamente quando estiver online.');
+    cloudError = 'O modo local permanece disponível. Reabra o aplicativo para tentar conectar.';
+    statusForState();
   }
 }
 

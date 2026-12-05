@@ -97,3 +97,41 @@ button:disabled {
     overflow-wrap: anywhere;
   }
 }
+
+#syncConflicts details {
+  border: 1px solid #cbd9cf;
+  border-radius: 10px;
+  padding: 12px;
+  margin-block: 10px;
+}
+
+#syncConflicts pre {
+  max-height: 16rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#editDialog {
+  width: min(30rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  padding: 20px;
+  border: 1px solid #c7a76c;
+  border-radius: 16px;
+  background: #f6f3eb;
+  color: #173e34;
+}
+
+#editDialog::backdrop {
+  background: #062a22aa;
+}
+
+#editDialog label:not([hidden]) {
+  display: block;
+  margin-bottom: 14px;
+}
+
+#editDialog input, #editDialog select {
+  display: block;
+  margin-top: 4px;
+}

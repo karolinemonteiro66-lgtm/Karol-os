@@ -1,9 +1,9 @@
-const AREAS=['Pessoal','Saúde & bebê','Inglês','Negócios','Finanças','Casa'];const key='karol-os-v2',oldKey='karol-os-v1';const $=id=>document.getElementById(id),pad=n=>String(n).padStart(2,'0'),iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`,parse=s=>new Date(s+'T12:00:00'),today=()=>iso(new Date()),fmt=d=>d.toLocaleDateString('pt-BR',{day:'2-digit',month:'short'}),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);function monday(d){let x=new Date(d);x.setHours(12,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x}const collections = ['events','tasks','ideas','notes','work','wishes','dailyItems','fitness','projects','dailyOnce','fitnessChecks','fitnessCustom'];
-let data = {};
+const AREAS=['Pessoal','Saúde & bebê','Inglês','Negócios','Finanças','Casa'];const key='karol-os-v2',oldKey='karol-os-v1';const $=id=>document.getElementById(id),pad=n=>String(n).padStart(2,'0'),iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`,parse=s=>new Date(s+'T12:00:00'),today=()=>iso(new Date()),fmt=d=>d.toLocaleDateString('pt-BR',{day:'2-digit',month:'short'}),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),uid=()=>crypto.randomUUID();function monday(d){let x=new Date(d);x.setHours(12,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x}let data = {};
 let sync = null;
 let savedRaw = null;
 let storageFailed = false;
 let localReadFailed = false;
+let savedData;
 
 function normalizeData(value) {
   const { _karolSync, ...payload } = value;
@@ -12,6 +12,7 @@ function normalizeData(value) {
     if (payload[name].some(item => !item || typeof item !== 'object' || Array.isArray(item))) {
       throw new Error('O arquivo contém registros inválidos.');
     }
+    payload[name] = payload[name].map(record => normalizeRecord(name, record));
   }
   for (const record of [...payload.tasks, ...payload.events, ...payload.fitness]) {
     if (typeof record.date !== 'string') throw new Error('Há registros com datas inválidas.');
@@ -22,15 +23,16 @@ function normalizeData(value) {
       throw new Error('Há projetos com etapas inválidas.');
     }
   }
+  mapRecords(payload);
   return payload;
 }
 
 function loadLocal(raw) {
   const value = JSON.parse(raw || '{}');
   data = normalizeData(value);
+  savedData = structuredClone(data);
   const meta = value._karolSync;
-  sync = meta && typeof meta.user === 'string' && typeof meta.version === 'string' &&
-    typeof meta.dirty === 'boolean' ? meta : null;
+  sync = meta?.schema === 1 && typeof meta.user === 'string' ? meta : null;
 }
 
 try {
@@ -40,6 +42,7 @@ try {
   storageFailed = true;
   localReadFailed = true;
   data = normalizeData({});
+  savedData = structuredClone(data);
 }
 
 function persistLocal(nextData, nextSync, restore = false) {
@@ -53,6 +56,7 @@ function persistLocal(nextData, nextSync, restore = false) {
   localStorage.setItem(key, raw);
   savedRaw = raw;
   data = nextData;
+  savedData = structuredClone(data);
   sync = nextSync;
   storageFailed = false;
   localReadFailed = false;
@@ -69,7 +73,8 @@ function safeStoreUrl(input) {
 
 const COMPANIES=[{name:'Adega Manu',type:'Gestão e operação',icon:'▣'},{name:'Adega Carmona',type:'Gestão e operação',icon:'▣'},{name:'Serviços Karen',type:'Serviços e administração',icon:'◈'},{name:'Saldão',type:'Social media',icon:'✦'},{name:'Biscoitê',type:'Social media',icon:'✦'},{name:'Bauducco',type:'Social media',icon:'✦'}];const WISHTYPES=['Todas','Bebê','Casa','Moda','Pessoal','Outros'];let dailySelected=today(),fitSelected=today(),fitMonth=new Date();fitMonth.setDate(1);let company='Adega Carmona',wishFilter='Todas';let anchor=monday(new Date()),month=new Date(),selected=today(),tab='inicio',area='Saúde & bebê',filter='Todas',showDone=false;month.setDate(1);function save(){
   try {
-    persistLocal(data, sync && { ...sync, dirty: true });
+    const next = normalizeData(data);
+    persistLocal(next, prepareChanges(sync, savedData, next, true));
     window.dispatchEvent(new Event('karol-save'));
   } catch (error) {
     storageFailed = true;
@@ -77,8 +82,8 @@ const COMPANIES=[{name:'Adega Manu',type:'Gestão e operação',icon:'▣'},{nam
   }
   render();
 }
-function opt(el,extra=[]){$(el).innerHTML=[...extra,...AREAS].map(a=>`<option>${esc(a)}</option>`).join('')}['eventArea','taskArea','noteArea'].forEach(id=>opt(id));$('workCompany').innerHTML=COMPANIES.map(c=>`<option>${esc(c.name)}</option>`).join('');opt('taskFilter',['Todas']);$('eventDate').value=$('taskDate').value=today();$('dailyDate').value=dailySelected;function changeTab(t){tab=t;document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('hidden',x.dataset.page!==t));document.querySelectorAll('[data-tab]').forEach(x=>setTabState(x, x.dataset.tab===t));render();window.scrollTo(0,0)}$('tabs').onclick=e=>{let b=e.target.closest('[data-tab]');if(b)changeTab(b.dataset.tab)};document.addEventListener('click',e=>{let b=e.target.closest('[data-goto]');if(b)changeTab(b.dataset.goto)});function item(x,kind){let name=x.name||x.text||x.title||'Sem título',done=kind==='tasks'&&x.done;return `<div class="item">${(kind==='tasks'||kind==='events')?`<button type="button" class="starbtn" data-action="priority" data-kind="${kind}" data-id="${esc(x.id)}" title="${x.important?'Retirar destaque':'Destacar como prioridade'}" aria-label="${x.important?'Retirar destaque':'Destacar como prioridade'}">${x.important?'★':'☆'}</button>`:''}${kind==='tasks'?`<input type="checkbox" data-action="toggle" data-id="${esc(x.id)}" ${done?'checked':''} style="width:20px" aria-label="Concluir tarefa">`:''}<div class="content ${done?'done':''}"><strong>${esc(name)}</strong><span>${x.date?esc(x.date.split('-').reverse().join('/'))+' · ':''}${x.time?esc(x.time)+' · ':''}${esc(x.area||'')}</span>${kind==='notes'?`<p style="white-space:pre-wrap">${esc(x.body||'')}</p>`:''}</div><button class="alt" data-action="delete" data-kind="${kind}" data-id="${esc(x.id)}" aria-label="Excluir">×</button></div>`}function render(){let start=monday(anchor),end=new Date(start);end.setDate(start.getDate()+6);$('weekTitle').textContent=`Minha semana · ${fmt(start)} – ${fmt(end)}`;let days=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];$('week').innerHTML=Array.from({length:7},(_,i)=>{let d=new Date(start);d.setDate(start.getDate()+i);let date=iso(d),ev=data.events.filter(x=>x.date===date),ts=data.tasks.filter(x=>x.date===date&&!x.done);return `<div data-weekday="${date}" role="button" tabindex="0" class="day ${date===today()?'today':''}"><b>${days[i]} ${fmt(d)}</b>${ev.map(x=>`<div class="event">${esc(x.time||'')} ${esc(x.name)}</div>`).join('')}${ts.map(x=>`<div class="event">☐ ${esc(x.name)}</div>`).join('')}</div>`}).join('');let future=new Date();future.setDate(future.getDate()+30);$('upcoming').innerHTML=data.events.filter(x=>{let currentWeekEnd=monday(new Date());currentWeekEnd.setDate(currentWeekEnd.getDate()+6);return x.date>iso(currentWeekEnd)&&x.date<=iso(future)}).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||''))).slice(0,8).map(x=>item(x,'events')).join('')||'<p class="muted">Nenhum compromisso além desta semana nos próximos 30 dias.</p>';$('priorities').innerHTML=renderPriorities();$('taskFilter').value=filter;$('tasks').innerHTML=data.tasks.filter(x=>(showDone||!x.done)&&(filter==='Todas'||x.area===filter)).sort((a,b)=>Number(a.done)-Number(b.done)||a.date.localeCompare(b.date)).map(x=>item(x,'tasks')).join('')||'<p class="muted">Nenhuma tarefa nesse filtro.</p>';$('notes').innerHTML=data.notes.slice().reverse().map(x=>item(x,'notes')).join('')+data.ideas.slice().reverse().map(x=>item(x,'ideas')).join('')||'<p class="muted">Nenhuma nota ainda.</p>';renderMonth();renderExtras();renderNew();$('areaButtons').innerHTML=AREAS.map(a=>`<button class="${a===area?'':'alt'}" data-area="${esc(a)}">${esc(a)}</button>`).join('');$('areaTitle').textContent=area;$('areaItems').innerHTML=[...data.events.map(x=>({...x,kind:'events'})),...data.tasks.map(x=>({...x,kind:'tasks'})),...data.notes.map(x=>({...x,kind:'notes'}))].filter(x=>(x.area||'Pessoal')===area).sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map(x=>item(x,x.kind)).join('')||'<p class="muted">Ainda não há registros nesta área.</p>'}function renderPriorities(){const now=today(),items=[...data.tasks.filter(x=>!x.done).map(x=>({...x,_kind:'tasks'})),...data.events.filter(x=>x.important&&x.date>=now).map(x=>({...x,_kind:'events'}))].filter(x=>x.important||(x._kind==='tasks'&&x.date<=now));const rank=x=>x._kind==='tasks'&&x.date<now?0:x.important?1:x.date===now?2:3;items.sort((a,b)=>rank(a)-rank(b)||(a.date||'9999').localeCompare(b.date||'9999')||(a.time||'').localeCompare(b.time||''));return items.slice(0,6).map(x=>{let cls=x._kind==='tasks'&&x.date<now?'late':x.important?'urgent':'today',label=cls==='late'?'Atrasada':cls==='urgent'?'★ Destacada':'Hoje';return `<div class="priority-entry"><span class="priority-badge ${cls}">${label}</span>${item(x,x._kind)}</div>`}).join('')||'<p class="muted">Tudo em dia! Marque ☆ para destacar uma tarefa ou compromisso importante.</p>'}
-function renderMonth(){$('monthTitle').textContent=month.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});let first=new Date(month.getFullYear(),month.getMonth(),1),offset=(first.getDay()+6)%7,days=new Date(month.getFullYear(),month.getMonth()+1,0).getDate();let html=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map(x=>`<div class="calhead">${x}</div>`).join('');for(let i=0;i<offset;i++)html+='<div></div>';for(let i=1;i<=days;i++){let date=iso(new Date(month.getFullYear(),month.getMonth(),i)),ev=data.events.filter(x=>x.date===date).length,ts=data.tasks.filter(x=>x.date===date&&!x.done).length;html+=`<button class="calday ${date===selected?'selected':''} ${date===today()?'current':''}" data-date="${date}"><b>${i}</b><small>${ev?'● '+ev+' evento(s)':''}${ts?' · '+ts+' tarefa(s)':''}</small></button>`}$('monthGrid').innerHTML=html;$('selectedTitle').textContent=parse(selected).toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});$('dayItems').innerHTML=data.events.filter(x=>x.date===selected).map(x=>item(x,'events')).join('')+data.tasks.filter(x=>x.date===selected).map(x=>item(x,'tasks')).join('')||'<p class="muted">Nada marcado para este dia.</p>'}function addForm(id,kind,build){$(id).onsubmit=e=>{e.preventDefault();let x=build();data[kind].push({id:uid(),...x});save();e.target.reset();if(id==='eventForm')$('eventDate').value=selected;if(id==='taskForm')$('taskDate').value=today()}}addForm('eventForm','events',()=>({name:$('eventName').value.trim(),date:$('eventDate').value,time:$('eventTime').value,area:$('eventArea').value,important:$('eventImportant').checked}));addForm('taskForm','tasks',()=>({name:$('taskName').value.trim(),date:$('taskDate').value,area:$('taskArea').value,done:false,important:$('taskImportant').checked}));addForm('noteForm','notes',()=>({title:$('noteTitle').value.trim(),body:$('noteBody').value,area:$('noteArea').value,date:today()}));addForm('quickForm','ideas',()=>({text:$('quickText').value.trim(),date:today(),area:'Pessoal'}));document.addEventListener('click',e=>{let b=e.target.closest('[data-action]');if(!b)return;let kind=b.dataset.kind,id=b.dataset.id;if(b.dataset.action==='priority'){let x=data[kind]?.find(x=>x.id===id);if(x){x.important=!x.important;save()}}if(b.dataset.action==='toggle'){let x=data.tasks.find(x=>x.id===id);if(x)x.done=!x.done;save()}if(b.dataset.action==='delete'&&confirm('Excluir este registro?')){data[kind]=data[kind].filter(x=>x.id!==id);save()}});$('monthGrid').onclick=e=>{let b=e.target.closest('[data-date]');if(!b)return;selected=b.dataset.date;$('eventDate').value=selected;renderMonth()};$('areaButtons').onclick=e=>{let b=e.target.closest('[data-area]');if(b){area=b.dataset.area;render()}};$('taskFilter').onchange=e=>{filter=e.target.value;render()};$('showDone').onclick=()=>{showDone=!showDone;$('showDone').textContent='Mostrar concluídas: '+(showDone?'sim':'não');render()};for(const [id,delta] of [['prev',-7],['next',7]])$(id).onclick=()=>{anchor.setDate(anchor.getDate()+delta);render()};$('now').onclick=()=>{anchor=monday(new Date());render()};for(const [id,delta] of [['monthPrev',-1],['monthNext',1]])$(id).onclick=()=>{month.setMonth(month.getMonth()+delta);render()};$('monthNow').onclick=()=>{month=new Date();month.setDate(1);selected=today();$('eventDate').value=selected;render()};$('week').onclick=e=>{let el=e.target.closest('[data-weekday]');if(!el)return;selected=el.dataset.weekday;month=parse(selected);month.setDate(1);$('eventDate').value=selected;changeTab('calendario')};$('week').onkeydown=e=>{if(e.key==='Enter'&&e.target.dataset.weekday)e.target.click()};
+function opt(el,extra=[]){$(el).innerHTML=[...extra,...AREAS].map(a=>`<option>${esc(a)}</option>`).join('')}['eventArea','taskArea','noteArea'].forEach(id=>opt(id));$('workCompany').innerHTML=COMPANIES.map(c=>`<option>${esc(c.name)}</option>`).join('');opt('taskFilter',['Todas']);$('eventDate').value=$('taskDate').value=today();$('dailyDate').value=dailySelected;function changeTab(t){tab=t;document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('hidden',x.dataset.page!==t));document.querySelectorAll('[data-tab]').forEach(x=>setTabState(x, x.dataset.tab===t));render();window.scrollTo(0,0)}$('tabs').onclick=e=>{let b=e.target.closest('[data-tab]');if(b)changeTab(b.dataset.tab)};document.addEventListener('click',e=>{let b=e.target.closest('[data-goto]');if(b)changeTab(b.dataset.goto)});function item(x,kind){let name=x.name||x.text||x.title||'Sem título',done=kind==='tasks'&&x.done;return `<div class="item">${(kind==='tasks'||kind==='events')?`<button type="button" class="starbtn" data-action="priority" data-kind="${kind}" data-id="${esc(x.id)}" title="${x.important?'Retirar destaque':'Destacar como prioridade'}" aria-label="${x.important?'Retirar destaque':'Destacar como prioridade'}">${x.important?'★':'☆'}</button>`:''}${kind==='tasks'?`<input type="checkbox" data-action="toggle" data-id="${esc(x.id)}" ${done?'checked':''} style="width:20px" aria-label="Concluir tarefa">`:''}<div class="content ${done?'done':''}"><strong>${esc(name)}</strong><span>${x.date?esc(x.date.split('-').reverse().join('/'))+' · ':''}${x.time?esc(x.time)+' · ':''}${esc(x.area||'')}</span>${kind==='notes'?`<p style="white-space:pre-wrap">${esc(x.body||'')}</p>`:''}</div>${['tasks','events'].includes(kind)?`<button class="alt" data-action="edit" data-kind="${kind}" data-id="${esc(x.id)}" aria-label="Editar">Editar</button>`:''}<button class="alt" data-action="delete" data-kind="${kind}" data-id="${esc(x.id)}" aria-label="Excluir">×</button></div>`}function render(){let start=monday(anchor),end=new Date(start);end.setDate(start.getDate()+6);$('weekTitle').textContent=`Minha semana · ${fmt(start)} – ${fmt(end)}`;let days=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];$('week').innerHTML=Array.from({length:7},(_,i)=>{let d=new Date(start);d.setDate(start.getDate()+i);let date=iso(d),ev=data.events.filter(x=>x.date===date),ts=data.tasks.filter(x=>x.date===date&&!x.done);return `<div data-weekday="${date}" role="button" tabindex="0" class="day ${date===today()?'today':''}"><b>${days[i]} ${fmt(d)}</b>${ev.map(x=>`<div class="event">${esc(x.time||'')} ${esc(x.name)}</div>`).join('')}${ts.map(x=>`<div class="event">☐ ${esc(x.name)}</div>`).join('')}</div>`}).join('');let future=new Date();future.setDate(future.getDate()+30);$('upcoming').innerHTML=data.events.filter(x=>{let currentWeekEnd=monday(new Date());currentWeekEnd.setDate(currentWeekEnd.getDate()+6);return x.date>iso(currentWeekEnd)&&x.date<=iso(future)}).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||''))).slice(0,8).map(x=>item(x,'events')).join('')||'<p class="muted">Nenhum compromisso além desta semana nos próximos 30 dias.</p>';$('priorities').innerHTML=renderPriorities();$('taskFilter').value=filter;$('tasks').innerHTML=data.tasks.filter(x=>(showDone||!x.done)&&(filter==='Todas'||x.area===filter)).sort((a,b)=>Number(a.done)-Number(b.done)||a.date.localeCompare(b.date)).map(x=>item(x,'tasks')).join('')||'<p class="muted">Nenhuma tarefa nesse filtro.</p>';$('notes').innerHTML=data.notes.slice().reverse().map(x=>item(x,'notes')).join('')+data.ideas.slice().reverse().map(x=>item(x,'ideas')).join('')||'<p class="muted">Nenhuma nota ainda.</p>';renderMonth();renderExtras();renderNew();$('areaButtons').innerHTML=AREAS.map(a=>`<button class="${a===area?'':'alt'}" data-area="${esc(a)}">${esc(a)}</button>`).join('');$('areaTitle').textContent=area;$('areaItems').innerHTML=[...data.events.map(x=>({...x,kind:'events'})),...data.tasks.map(x=>({...x,kind:'tasks'})),...data.notes.map(x=>({...x,kind:'notes'}))].filter(x=>(x.area||'Pessoal')===area).sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map(x=>item(x,x.kind)).join('')||'<p class="muted">Ainda não há registros nesta área.</p>'}function renderPriorities(){const now=today(),items=[...data.tasks.filter(x=>!x.done).map(x=>({...x,_kind:'tasks'})),...data.events.filter(x=>x.important&&x.date>=now).map(x=>({...x,_kind:'events'}))].filter(x=>x.important||(x._kind==='tasks'&&x.date<=now));const rank=x=>x._kind==='tasks'&&x.date<now?0:x.important?1:x.date===now?2:3;items.sort((a,b)=>rank(a)-rank(b)||(a.date||'9999').localeCompare(b.date||'9999')||(a.time||'').localeCompare(b.time||''));return items.slice(0,6).map(x=>{let cls=x._kind==='tasks'&&x.date<now?'late':x.important?'urgent':'today',label=cls==='late'?'Atrasada':cls==='urgent'?'★ Destacada':'Hoje';return `<div class="priority-entry"><span class="priority-badge ${cls}">${label}</span>${item(x,x._kind)}</div>`}).join('')||'<p class="muted">Tudo em dia! Marque ☆ para destacar uma tarefa ou compromisso importante.</p>'}
+function renderMonth(){$('monthTitle').textContent=month.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});let first=new Date(month.getFullYear(),month.getMonth(),1),offset=(first.getDay()+6)%7,days=new Date(month.getFullYear(),month.getMonth()+1,0).getDate();let html=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map(x=>`<div class="calhead">${x}</div>`).join('');for(let i=0;i<offset;i++)html+='<div></div>';for(let i=1;i<=days;i++){let date=iso(new Date(month.getFullYear(),month.getMonth(),i)),ev=data.events.filter(x=>x.date===date).length,ts=data.tasks.filter(x=>x.date===date&&!x.done).length;html+=`<button class="calday ${date===selected?'selected':''} ${date===today()?'current':''}" data-date="${date}"><b>${i}</b><small>${ev?'● '+ev+' evento(s)':''}${ts?' · '+ts+' tarefa(s)':''}</small></button>`}$('monthGrid').innerHTML=html;$('selectedTitle').textContent=parse(selected).toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});$('dayItems').innerHTML=data.events.filter(x=>x.date===selected).map(x=>item(x,'events')).join('')+data.tasks.filter(x=>x.date===selected).map(x=>item(x,'tasks')).join('')||'<p class="muted">Nada marcado para este dia.</p>'}function addForm(id,kind,build){$(id).onsubmit=e=>{e.preventDefault();let x=build();data[kind].push({id:uid(),...x});save();e.target.reset();if(id==='eventForm')$('eventDate').value=selected;if(id==='taskForm')$('taskDate').value=today()}}addForm('eventForm','events',()=>({name:$('eventName').value.trim(),date:$('eventDate').value,time:$('eventTime').value,area:$('eventArea').value,important:$('eventImportant').checked}));addForm('taskForm','tasks',()=>({name:$('taskName').value.trim(),date:$('taskDate').value,area:$('taskArea').value,done:false,important:$('taskImportant').checked}));addForm('noteForm','notes',()=>({title:$('noteTitle').value.trim(),body:$('noteBody').value,area:$('noteArea').value,date:today()}));addForm('quickForm','ideas',()=>({text:$('quickText').value.trim(),date:today(),area:'Pessoal'}));document.addEventListener('click',e=>{let b=e.target.closest('[data-action]');if(!b)return;let kind=b.dataset.kind,id=b.dataset.id;if(b.dataset.action==='edit')openRecordEditor(kind,id);if(b.dataset.action==='priority'){let x=data[kind]?.find(x=>x.id===id);if(x){x.important=!x.important;save()}}if(b.dataset.action==='toggle'){let x=data.tasks.find(x=>x.id===id);if(x)x.done=!x.done;save()}if(b.dataset.action==='delete'&&confirm('Excluir este registro?')){data[kind]=data[kind].filter(x=>x.id!==id);save()}});$('monthGrid').onclick=e=>{let b=e.target.closest('[data-date]');if(!b)return;selected=b.dataset.date;$('eventDate').value=selected;renderMonth()};$('areaButtons').onclick=e=>{let b=e.target.closest('[data-area]');if(b){area=b.dataset.area;render()}};$('taskFilter').onchange=e=>{filter=e.target.value;render()};$('showDone').onclick=()=>{showDone=!showDone;$('showDone').textContent='Mostrar concluídas: '+(showDone?'sim':'não');render()};for(const [id,delta] of [['prev',-7],['next',7]])$(id).onclick=()=>{anchor.setDate(anchor.getDate()+delta);render()};$('now').onclick=()=>{anchor=monday(new Date());render()};for(const [id,delta] of [['monthPrev',-1],['monthNext',1]])$(id).onclick=()=>{month.setMonth(month.getMonth()+delta);render()};$('monthNow').onclick=()=>{month=new Date();month.setDate(1);selected=today();$('eventDate').value=selected;render()};$('week').onclick=e=>{let el=e.target.closest('[data-weekday]');if(!el)return;selected=el.dataset.weekday;month=parse(selected);month.setDate(1);$('eventDate').value=selected;changeTab('calendario')};$('week').onkeydown=e=>{if(e.key==='Enter'&&e.target.dataset.weekday)e.target.click()};
 $('workForm').onsubmit=e=>{e.preventDefault();data.work.push({id:uid(),company:$('workCompany').value,name:$('workName').value.trim(),date:$('workDate').value,type:$('workType').value,detail:$('workDetail').value.trim(),done:false});company=$('workCompany').value;e.target.reset();save()};
 $('wishForm').onsubmit=e=>{e.preventDefault();let url=$('wishUrl').value.trim();if(url&&!/^https?:\/\//i.test(url)){alert('Use um link https:// válido.');return}data.wishes.push({id:uid(),name:$('wishName').value.trim(),url,category:$('wishCategory').value,price:$('wishPrice').value,fav:$('wishFav').checked});e.target.reset();save()};
 document.addEventListener('click',e=>{let b=e.target.closest('[data-company],[data-wish-filter],[data-work-action],[data-wish-action]');if(!b)return;if(b.dataset.company){company=b.dataset.company;$('workCompany').value=company;renderExtras()}if(b.dataset.wishFilter){wishFilter=b.dataset.wishFilter;renderExtras()}if(b.dataset.workAction){let x=data.work.find(v=>v.id===b.dataset.id);if(!x)return;if(b.dataset.workAction==='toggle')x.done=!x.done;if(b.dataset.workAction==='delete'){if(!confirm('Excluir esta pendência?'))return;data.work=data.work.filter(v=>v.id!==x.id)}save()}if(b.dataset.wishAction){let x=data.wishes.find(v=>v.id===b.dataset.id);if(!x)return;if(b.dataset.wishAction==='fav')x.fav=!x.fav;if(b.dataset.wishAction==='delete'){if(!confirm('Remover da wishlist?'))return;data.wishes=data.wishes.filter(v=>v.id!==x.id)}save()}});
@@ -134,8 +139,28 @@ $('import').onchange = async event => {
       throw new Error('Formato de backup inválido.');
     }
     const imported = normalizeData(value);
-    if (!confirm('Substituir os registros deste navegador pelo backup?')) return;
-    persistLocal(imported, null, true);
+    let next = imported;
+    if (sync) {
+      if (!confirm('Adicionar registros do backup? Versões diferentes do mesmo registro serão revisadas individualmente.')) return;
+      next = data;
+      const current = mapRecords(data);
+      const nextSync = structuredClone(sync);
+      for (const [key, record] of mapRecords(imported)) {
+        const existing = current.get(key);
+        if (!existing) next = setLocalRecord(next, key, record);
+        else if (!sameValue(existing, record)) {
+          if (nextSync.queue.some(operation => operation.key === key) || nextSync.conflicts[key]) {
+            throw new Error('Sincronize ou resolva as alterações pendentes desse registro antes de importar.');
+          }
+          nextSync.conflicts[key] = { base: null, local: record, remote: existing,
+            revision: nextSync.versions[key] ?? 0 };
+        }
+      }
+      persistLocal(next, prepareChanges(nextSync, data, next), true);
+    } else {
+      if (!confirm('Substituir os registros deste navegador pelo backup?')) return;
+      persistLocal(imported, null, true);
+    }
     render();
     window.dispatchEvent(new Event('karol-import'));
     alert('Backup importado.');
@@ -149,8 +174,10 @@ $('import').onchange = async event => {
 window.addEventListener('storage', event => {
   if (event.key !== key || storageFailed) return;
   try {
-    loadLocal(event.newValue);
-    savedRaw = event.newValue;
+    const current = localStorage.getItem(key);
+    if (current === savedRaw) return;
+    loadLocal(current);
+    savedRaw = current;
     render();
     window.dispatchEvent(new Event('karol-local-update'));
   } catch {
@@ -158,6 +185,42 @@ window.addEventListener('storage', event => {
     alert('Não foi possível carregar os dados alterados em outra janela.');
   }
 });
+
+let editing;
+opt('editArea');
+
+function openRecordEditor(collection, id) {
+  const record = data[collection]?.find(item => item.id === id);
+  if (!record) return;
+  editing = { collection, id, base: structuredClone(record) };
+  $('editTitle').textContent = collection === 'tasks' ? 'Editar tarefa' : 'Editar compromisso';
+  $('editName').value = record.name ?? '';
+  $('editDate').value = record.date;
+  $('editTime').value = record.time ?? '';
+  $('editTimeLabel').hidden = collection !== 'events';
+  $('editArea').value = record.area ?? 'Pessoal';
+  $('editDialog').showModal();
+}
+
+$('editCancel').onclick = () => $('editDialog').close();
+$('editRecordForm').onsubmit = event => {
+  event.preventDefault();
+  const { collection, id, base } = editing;
+  const current = data[collection].find(item => item.id === id);
+  if (!current) {
+    alert('Este registro foi removido enquanto você editava. Suas alterações ainda estão no formulário.');
+    return;
+  }
+  const name = $('editName').value.trim();
+  if (!name) return;
+  const edited = { ...base, name, date: $('editDate').value, area: $('editArea').value };
+  if (collection === 'events') edited.time = $('editTime').value;
+  const merged = mergeValues(base, edited, current);
+  if (merged.conflict && !confirm('Este registro também mudou em outro aparelho. Usar sua edição nos campos em conflito?')) return;
+  data = setLocalRecord(data, recordKey(collection, id), merged.local);
+  save();
+  if (!storageFailed) $('editDialog').close();
+};
 
 render();
 if (storageFailed) $('status').textContent = 'Verifique os dados locais';

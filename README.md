@@ -16,25 +16,43 @@ Abra o [KAROL OS](https://karolinemonteiro66-lgtm.github.io/Karol-os/) depois da
 
 O modo independente e a tela de inicialização seguem o suporte de cada sistema. O projeto inclui imagens de abertura em retrato para resoluções comuns de iPhone. Abra uma primeira vez com internet para salvar a interface no cache. Depois disso, o app pode abrir, exibir e editar os registros que já estiverem salvos na instalação. Entrar com Google, baixar dados novos da nuvem e abrir links externos exigem internet. Uma instalação nova pode começar com armazenamento separado do navegador, especialmente no iPhone.
 
-## Usar a sincronização
+## Sincronização entre dispositivos
 
-1. No aparelho que contém a cópia que você deseja manter, entre em **Backup → Entrar com Google**. Ao ativar a sincronização pela primeira vez, escolha a origem. **Carregar dados da nuvem** substitui os registros locais e **Enviar dados deste aparelho** substitui a cópia da nuvem.
-2. Nos outros aparelhos, entre com a mesma conta. Faça um backup caso já existam registros locais e escolha **Carregar dados da nuvem**.
-3. Após a escolha inicial, o app tenta sincronizar depois de edições, na reconexão e quando volta ao primeiro plano. Também procura alterações enquanto a página está visível. Confira o estado no cabeçalho ou em **Backup**.
-4. Se aparecer **Sincronização pausada**, existem duas versões. Exporte a cópia local antes de escolher uma delas. A sincronização usa uma cópia completa e a resolução é manual, sem fusão automática.
+Entre com a mesma conta Google em todos os aparelhos. O KAROL OS envia e recebe as alterações automaticamente após editar, reconectar ou voltar ao app. Enquanto a página estiver visível, o app também consulta alterações a cada 20 segundos. App fechado ou suspenso sincroniza ao reabrir.
 
-As versões anteriores usam a mesma tabela e podem gravar sem verificar conflitos. Atualize todos os aparelhos antes de voltar a editar em mais de um. Sair da conta mantém os registros locais neste aparelho. Em dispositivo compartilhado, use um perfil separado. O backup JSON contém os seus registros, mas não contém credenciais, tokens nem o estado interno da sincronização.
+Na primeira conexão, registros locais e da nuvem são reunidos por identificador. Registros iguais entram uma vez. Se o mesmo identificador tiver duas versões incompatíveis e o app ainda não conhecer a versão comum, aparece uma revisão individual. Registros que simplesmente estiverem ausentes de um backup ou aparelho recém-vinculado não serão apagados da nuvem por isso.
+
+Alterações em registros diferentes seguem separadamente. No mesmo registro, campos diferentes são mesclados automaticamente. O checklist diário mescla alterações feitas em datas diferentes e os projetos mesclam etapas pelo ID. Alterações incompatíveis no mesmo campo e exclusão concorrente com edição ficam em **Backup → Minha conta e sincronização**, com as duas versões para revisar. Os demais registros continuam sincronizando. Uma exclusão já sincronizada deixa uma marca no banco para impedir que uma cópia desatualizada ressuscite o registro.
+
+O dispositivo guarda a fila de alterações e os registros locais no mesmo armazenamento do navegador. Sair preserva ambos. No momento, uma instalação já vinculada fica associada a essa conta para que os registros locais não sejam enviados a outra conta. Use perfis do navegador separados para contas diferentes. Limpar o armazenamento do app apaga o que ainda não tiver sido enviado. Exporte um backup dos registros locais antes de reinstalar ou restaurar.
+
+Em uma instalação vinculada, importar backup adiciona registros sem apagar os ausentes. Se o backup traz outra versão do mesmo registro, o app pede revisão individual. No modo local, a importação mantém o comportamento de substituição com confirmação.
 
 ## Arquitetura e manutenção
 
-- A página preserva o layout e a lógica da versão 3.6. A chave local `karol-os-v2` é mantida, com leitura da `karol-os-v1` quando necessário. O estado interno adicional é gravado junto com a cópia local e removido dos backups e das requisições.
-- O SDK Supabase JS 2.120.0 está incluído em `vendor/`, com sua licença. A interface não depende de CDN. A configuração de produção usa a chave publicável e o retorno OAuth no endereço atual do GitHub Pages. Prévia e localhost usam o modo local.
-- O service worker guarda os arquivos estáticos do app dentro do próprio escopo. O cache do service worker não armazena sessões, backups, respostas do Supabase nem chamadas OAuth. Os registros continuam em armazenamento local e na nuvem conforme o uso.
-- A edição direta do site não exige build. Para desenvolver, rode `python -m http.server 3000` na raiz do projeto e abra `http://localhost:3000/`.
-- Ao publicar uma atualização, altere a revisão em `sw.js` e publique todos os arquivos juntos. Quando a revisão nova estiver pronta, feche as janelas do app e abra novamente para ativá-la. Para reverter, publique novamente o conjunto de arquivos da versão desejada com uma revisão de cache nova. Se precisar voltar à 3.6, publique também um service worker de transição que limpe apenas os caches do KAROL OS e cancele seu registro antes de remover o arquivo.
-- A sincronização espera que `karol_os_data.user_id` seja único e usa `updated_at` como revisão. A gravação automática só substitui uma linha se ela ainda estiver na revisão conhecida. O acesso anônimo foi recusado pela API de produção. A configuração de RLS e o isolamento entre usuários ainda precisam de confirmação autenticada.
-- Nenhuma alteração no banco é necessária para o cliente em si. Antes da publicação, confirme que RLS está ativo e que as permissões de `SELECT`, `INSERT` e `UPDATE` permitem somente o acesso autenticado à própria linha (`auth.uid() = user_id`). Confirme também que não há gatilho que invalide as revisões e que a linha não pode ser criada em duplicidade. O aplicativo não usa exclusão de linhas.
+- O cliente é estático e pode ser hospedado no GitHub Pages. Para desenvolver localmente, execute `python -m http.server 3000` e abra `http://localhost:3000/`. Prévia e localhost usam o modo local.
+- `app.js` mantém as funções de organização e o armazenamento usado pelas versões anteriores. `sync-model.js` produz operações e mescla alterações. `cloud.js` cuida da autenticação, do envio e da leitura incremental. O SDK Supabase 2.120.0 está em `vendor/`, acompanhado de sua licença. O navegador usa a chave publicável. O service worker armazena arquivos estáticos, com escopo limitado ao caminho do app.
+- Cada registro tem um ID estável e uma revisão no servidor. Uma gravação compara revisão e conteúdo de origem. O RPC usa um UUID por operação e registra seu recebimento na mesma transação, inclusive quando a resposta se perde. O cursor de leitura usa a sequência das alterações já concluídas. A autenticação e RLS isolam contas, e o RPC rejeita uma fila vinculada a outra sessão.
+- Alterações só chegam ao servidor enquanto a aplicação puder executar. Consultas incrementais substituem assinaturas Realtime contínuas. A solução usa GitHub Pages e os recursos de banco e autenticação do plano gratuito do Supabase, com custo previsto de R$ 0 enquanto o uso couber nas cotas. Marcas de exclusão e recibos são conservados para permitir a reconexão após períodos longos.
+- Ao publicar arquivos novos, altere a revisão em `sw.js` e publique o conjunto completo. A instalação aberta passa a usar a revisão nova ao ser reaberta depois de fechar todas as janelas.
 
-## Validação desta revisão
+## Migração em produção
 
-As verificações automatizadas em Chromium cobriram o manifesto, os critérios de instalação, a navegação, a migração da chave local, a edição persistente offline e a atualização do service worker sem apagar registros ou caches externos. O fluxo de sincronização foi exercitado com o SDK real e uma API simulada, em dois perfis independentes, incluindo concorrência durante uma gravação e reconexão. O Google está habilitado no Supabase de produção. Faltam a autenticação e a gravação em produção com dados de teste, e a instalação nos aparelhos físicos.
+A migração está em `supabase/01_granular.sql`. Ela requer aprovação antes de ser executada no projeto ativo.
+
+1. Confirme o backup da tabela `karol_os_data` e exporte o JSON das instalações que tenham dados locais ou alterações pendentes. Peça que os aparelhos fechem as janelas da versão 3.6 durante a troca.
+2. Aplique a migração em uma transação. Ela verifica a estrutura conhecida, preserva a tabela legada, converte suas coleções por ID e restringe gravações antigas. IDs ausentes ou repetidos em uma coleção abortam a transação. O histórico local do app continua disponível e é reconciliado após o login.
+3. Publique a revisão aprovada. Teste com uma conta de teste em dois perfis, criando uma tarefa, editando um compromisso e excluindo um registro, incluindo uma edição durante perda de conectividade. Confirme a separação entre contas com uma segunda conta de teste.
+4. Só depois reencontre a conta principal no app e valide que todos os aparelhos sincronizam. Uma primeira leitura pode demorar mais enquanto os registros locais forem enviados individualmente.
+
+## Retorno à versão anterior
+
+Exporte os registros em todos os aparelhos que possam ter alterações pendentes e resolva conflitos ainda abertos. Com aprovação, `supabase/02_rollback.sql` desativa o novo RPC e reconstrói os snapshots a partir dos registros confirmados, respeitando as exclusões e preservando campos legados fora das coleções. As tabelas granulares e seus recibos são conservados. Alterações que ainda estiverem apenas no dispositivo dependem do backup local.
+
+Em seguida, republique a versão anterior com `supabase/rollback/sw.js` na raiz do site como `sw.js`. Esse worker de transição limpa os caches do KAROL OS e cancela o próprio registro. A migração inicial é de uso único. Após um retorno à 3.6, uma futura reativação exige uma nova migração que reconcilie os snapshots gravados nesse intervalo. Reaplicar o script inicial sobre as tabelas preservadas é recusado.
+
+## Verificação
+
+A auditoria autenticada no Supabase de produção confirmou RLS com `auth.uid() = user_id` na tabela legada, chave primária por conta e zero snapshots no momento da consulta. Nenhuma migração foi executada nesse ambiente. Os scripts foram exercitados em PostgreSQL local com dados fictícios, incluindo conversão, isolamento, gravação repetida, exclusão e reversão. O teste no Supabase hospedado depende da aprovação da migração. A instalação nos aparelhos físicos também está pendente.
+
+Para repetir os testes, execute `npm ci`, `npx playwright-core install chromium` e `npm test`. Se já houver Chromium instalado, defina `CHROMIUM_PATH` com o caminho do executável no último comando. A suíte usa PostgreSQL local via PGlite e o SDK real no navegador. A camada HTTP de teste encaminha as operações ao banco local, sem enviar requisições ao Supabase hospedado.

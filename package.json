@@ -1,0 +1,11 @@
+{
+  "name": "karol-os",
+  "private": true,
+  "scripts": {
+    "test": "node tests/sync-db.cjs && node tests/sync-browser.cjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "playwright-core": "^1.65.2"
+  }
+}
