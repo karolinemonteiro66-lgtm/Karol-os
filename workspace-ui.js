@@ -30,15 +30,21 @@ const workspaceTypes = {
       ['exclusive','Exclusividade'],['contact','Atendimento'],['availability','Disponibilidade'],['english','Inglês']),
     ...cash(['amount','Remuneração mínima'],['consulting','Consultoria recorrente mínima']) ] },
   finance: { title:'Receitas e despesas', name:'Descrição', fields:[
-    listField('direction','Tipo',['Despesa','Receita']),field('category','Categoria'),field('origin','Origem ou favorecido'),
+    listField('direction','Tipo',['Despesa','Receita']),field('category','Categoria','financeCategory'),field('origin','Origem ou favorecido'),
     listField('nature','Tipo de gasto',['','Fixo','Variável']), field('cardId','Cartão','card'),
-    ...dates(['purchaseDate','Data da compra no cartão']),
+    ...dates(['purchaseDate','Data da compra no cartão'],['invoiceOverride','Ajustar vencimento da fatura']),field('cardRefund','Estorno no cartão','checkbox'),
     ...cash(['amount','Valor (R$)']), ...dates(['date','Previsão ou vencimento'],['realized','Data de recebimento ou pagamento']),
-    listField('status','Status',['Prevista','Realizada','Cancelada']),field('method','Forma de pagamento'),
-    listField('cadence','Recorrência',['Única','Mensal','Semanal','Anual','Parcelada']),field('occurrences','Número de lançamentos (até 60)','number'),
+    listField('status','Status',['Prevista','Realizada','Cancelada']),field('method','Forma de pagamento','financeMethod'),
+    listField('cadence','Recorrência',['Única','Mensal','Semanal','Anual','Parcelada']),field('occurrences','Número de lançamentos (até 60)','number'),field('recurrenceEnd','Encerrar recorrência em','date'),
     priority, notes, ...reminderFields ] },
   card: { title:'Cartões', name:'Apelido do cartão', fields:[
-    field('closingDay','Dia de fechamento','number'),field('dueDay','Dia de vencimento','number'),...cash(['limit','Limite informado']),notes ] },
+    field('closingDay','Dia de fechamento','number'),field('dueDay','Dia de vencimento','number'),
+    listField('closingRule','Compra no dia do fechamento',['Nesta fatura','Próxima fatura']),
+    listField('dueCycle','Mês do vencimento',['Automático','Mês seguinte']),
+    field('cycleExceptions','Exceções: fechamento e vencimento (AAAA-MM-DD, AAAA-MM-DD por linha)','textarea'),...cash(['limit','Limite informado']),notes ] },
+  financeCategory: { title:'Categorias financeiras', name:'Nome da categoria', fields:[] },
+  financeMethod: { title:'Formas de pagamento', name:'Nome da forma de pagamento', fields:[
+    listField('classification','Comportamento',['Pagamento direto','Crédito']) ] },
   cardPayment: { title:'Pagamento da fatura', name:'Descrição', fields:[
     ...cash(['amount','Valor pago']),...dates(['realized','Data do pagamento']),notes ] },
   debt: { title:'Financiamentos e dívidas', name:'Descrição da dívida', fields:[
@@ -92,8 +98,43 @@ let workspaceComparison = new Set();
 let workspaceHidden = new Set();
 let workspaceRefresh;
 
+const defaultFinanceMethods = ['Pix','Dinheiro','Cartão de crédito','Cartão de débito','Boleto','Transferência'];
+const financeOptionKey = value=>String(value || '').normalize('NFD').replace(/\p{M}/gu,'')
+  .trim().replace(/\s+/g,' ').toLocaleLowerCase('pt-BR');
+function financeOptions(type) {
+  const methods = type==='financeMethod';
+  const key = methods?'method':'category';
+  const defaults = new Map((methods?defaultFinanceMethods:[]).map(name=>[financeOptionKey(name),{
+    id:type+':'+financeOptionKey(name),type,name,classification:name==='Cartão de crédito'?'Crédito':'Pagamento direto'
+  }]));
+  for (const row of workspaceRecords('finance')) {
+    const name = row[key];
+    if (name && !defaults.has(financeOptionKey(name))) defaults.set(financeOptionKey(name),{
+      id:type+':'+financeOptionKey(name),type,name,classification:row.cardId?'Crédito':'Pagamento direto'
+    });
+  }
+  for (const row of workspaceRecords(type)) {
+    if (row.originalName) defaults.delete(financeOptionKey(row.originalName));
+    defaults.set(financeOptionKey(row.name),row);
+  }
+  return [...defaults.values()].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+}
+
+function creditFinanceMethod(value, existing) {
+  if (!value) return false;
+  if (existing?.cardId && value===existing.method) return true;
+  return financeOptions('financeMethod').find(row=>financeOptionKey(row.name)===financeOptionKey(value))?.classification==='Crédito';
+}
+
 function workspaceInput(spec, value = '') {
   const id = 'workspace-' + spec.key;
+  if (['financeMethod','financeCategory'].includes(spec.kind)) {
+    const names = financeOptions(spec.kind).filter(row=>!row.archived || row.name===value).map(row=>row.name);
+    if (value && !names.includes(value)) names.push(value);
+    return `<label for="${id}">${esc(spec.label)}<select id="${id}" name="${spec.key}"><option value="">Selecione</option>
+      ${names.map(name=>`<option ${name===value?'selected':''}>${esc(name)}</option>`).join('')}</select>
+      <button type="button" class="alt" data-finance-add-option="${spec.kind}">Adicionar ${spec.kind==='financeMethod'?'forma':'categoria'}</button></label>`;
+  }
   const prefix = `<label for="${id}">${esc(spec.label)}`;
   if (spec.kind === 'checkbox') return `<label class="checkline"><input id="${id}" name="${spec.key}" type="checkbox" ${value ? 'checked' : ''}>${esc(spec.label)}</label>`;
   if (spec.kind === 'card') {
@@ -128,13 +169,14 @@ async function openWorkspace(type, existing, seed = {}) {
   }
   if ($('workspaceDialog').open) return;
   const current = { ...seed, ...existing };
+  if (type==='finance' && current.cardId && !current.method) current.method = 'Cartão de crédito';
   workspaceEditor = { type, existing, seed };
   $('workspaceEditTitle').textContent = spec.title;
   let fields = spec.fixed ? spec.fields : [field('name',spec.name), ...spec.fields];
   if (type === 'finance') {
     const income = current.direction === 'Receita';
     $('workspaceEditTitle').textContent = income ? 'Receita' : 'Despesa';
-    const expenseKeys = ['nature','cardId','purchaseDate','method'];
+    const expenseKeys = ['nature','cardId','purchaseDate','invoiceOverride','cardRefund','method'];
     fields = fields.filter(input=>input.key !== 'direction' && (!income || !expenseKeys.includes(input.key)))
       .map(input=>{
         if (input.key === 'origin') return {...input,label:income ? 'Origem da receita' : 'Favorecido'};
@@ -144,7 +186,10 @@ async function openWorkspace(type, existing, seed = {}) {
         return input;
       });
     if (financeHasSeries(existing)) {
-      fields = fields.filter(input=>!['cadence','occurrences'].includes(input.key));
+      fields = fields.filter(input=>!['cadence','occurrences','recurrenceEnd'].includes(input.key));
+      if (existing?.cadence!=='Parcelada' && (existing?.series || existing?.seriesCreated)) {
+        fields.push(field('applyFinanceFuture','Aplicar descrição, categoria e valor às ocorrências futuras em aberto','checkbox'));
+      }
     } else if (existing) {
       fields = fields.map(input=>input.key==='cadence' ? {...input,choices:input.choices.filter(choice=>choice!=='Parcelada')} : input);
       fields.push(field('generateSeries','Criar os lançamentos futuros ao salvar','checkbox'));
@@ -160,6 +205,9 @@ async function openWorkspace(type, existing, seed = {}) {
   const renderFields = inputs => inputs.map(input=>workspaceInput(input,current[input.key])).join('');
   if (type === 'finance') {
     const primary = ['name','amount','date','purchaseDate','status','realized'];
+    if (current.direction!=='Receita') primary.push('category','method','cardId','invoiceOverride','cadence','occurrences','generateSeries','recurrenceEnd');
+    const order = ['name','amount','category','method','cardId','purchaseDate','invoiceOverride','date','status','realized','generateSeries','cadence','occurrences'];
+    fields.sort((a,b)=>(order.indexOf(a.key)+1 || 99)-(order.indexOf(b.key)+1 || 99));
     $('workspaceFields').innerHTML = renderFields(fields.filter(input=>primary.includes(input.key))) +
       `<details class="finance-more"><summary>Mais opções</summary><div class="finance-extra-fields">${renderFields(fields.filter(input=>!primary.includes(input.key)))}</div></details>`;
     $('workspaceFields').insertAdjacentHTML('beforeend','<p id="financeRepeatPreview" class="muted" aria-live="polite" hidden></p>');
@@ -172,10 +220,12 @@ async function openWorkspace(type, existing, seed = {}) {
 
 function updateFinanceFields() {
   const value = key => $('workspace-' + key)?.value;
-  const card = workspaceRecords('card').find(row=>row.id===value('cardId'));
+  const credit = creditFinanceMethod(value('method'),workspaceEditor.existing);
+  const card = credit && workspaceRecords('card').find(row=>row.id===value('cardId'));
   for (const [key, visible] of [
-    ['purchaseDate',card], ['date',!card], ['method',!card],
-    ['status',!card], ['realized',!card && value('status')==='Realizada'],
+    ['recurrenceEnd',['Semanal','Mensal','Anual'].includes(value('cadence'))],
+    ['cardId',credit], ['purchaseDate',card], ['invoiceOverride',card], ['cardRefund',card], ['date',!credit],
+    ['status',!credit], ['realized',!credit && value('status')==='Realizada'],
     ['occurrences',value('cadence') && value('cadence')!=='Única' &&
       (!$('workspace-generateSeries') || $('workspace-generateSeries').checked)],
     ['lead',$('workspace-remind').checked], ['remindTime',$('workspace-remind').checked]
@@ -189,31 +239,46 @@ function updateFinanceFields() {
   if (countInput) {
     countInput.min = 2;
     countInput.max = 60;
-    countInput.required = !countInput.disabled;
+    countInput.required = !countInput.disabled && !value('recurrenceEnd');
   }
   const preview = $('financeRepeatPreview');
   const cadence = value('cadence');
   const amountLabel = $('workspace-amount').closest('label');
   amountLabel.firstChild.textContent = cadence==='Parcelada' ? 'Valor total da compra (R$)' : 'Valor (R$)';
-  const count = Number(countInput?.value);
+  const end = value('recurrenceEnd');
+  const start = value('purchaseDate') || value('date');
+  const requested = Number(countInput?.value || (end && start ? 60 : 0));
+  const count = end && start && ['Semanal','Mensal','Anual'].includes(cadence)
+    ? Array.from({length:Math.min(60,Math.max(0,Math.trunc(requested)))},(_,index)=>index)
+      .filter(index=>index===0 || occurrenceDate(start,cadence,index)<=end).length : requested;
   const purchaseDate = value('purchaseDate');
-  const date = card && purchaseDate ? financeCardDue(purchaseDate,card.closingDay,card.dueDay) : value('date');
-  preview.hidden = countInput?.disabled || !date || !cadence || cadence==='Única' || !Number.isInteger(count) || count<2 || count>60;
+  const cycle = card && purchaseDate ? financeCardCycle(purchaseDate,card) : null;
+  const previous = workspaceEditor.existing;
+  const preserveDue = previous?.cardId===card?.id && previous?.purchaseDate===purchaseDate &&
+    (previous?.invoiceOverride || '')===(value('invoiceOverride') || '');
+  const date = cycle ? (preserveDue ? previous.date : value('invoiceOverride') || cycle.due) : value('date');
+  const repeated = !countInput?.disabled && cadence && cadence!=='Única' && Number.isInteger(count) && count>=2 && count<=60;
+  preview.hidden = !date || (!cycle && !repeated);
   if (!preview.hidden) {
-    const dates = Array.from({length:Math.min(count,3)},(_,index)=>index===0 ? date : occurrenceDate(date,cadence,index,card));
+    const dates = Array.from({length:repeated?Math.min(count,3):1},(_,index)=>index===0 ? date :
+      cycle && cadence!=='Parcelada' ? financeCardCycle(occurrenceDate(purchaseDate,cadence,index),card).due :
+      occurrenceDate(date,cadence,index,card,Boolean(value('invoiceOverride'))));
     const formatted = dates.map(day=>day.split('-').reverse().join('/')).join(', ');
-    const remaining = count - dates.length;
-    preview.textContent = formatted + (remaining ? ' e mais ' + remaining : '');
+    const remaining = repeated ? count - dates.length : 0;
+    const amount = amountInCents(value('amount'));
+    const installmentText = cadence==='Parcelada' && repeated && amount>=count
+      ? ' · Parcela entre '+money(Math.floor(amount/count))+' e '+money(Math.ceil(amount/count)) : '';
+    preview.textContent = (cycle?'Vencimento da fatura: ':'Vencimentos: ') + formatted + (remaining ? ' e mais ' + remaining : '') + installmentText;
   }
 }
 
-function occurrenceDate(date, cadence, index, card) {
+function occurrenceDate(date, cadence, index, card, manual = false) {
   if (cadence==='Semanal' && !card) {
     const week = parse(date);
     week.setDate(week.getDate() + 7 * index);
     return iso(week);
   }
-  const anchor = card ? date.slice(0,8) + pad(Number(card.dueDay)) : date;
+  const anchor = card && !manual ? date.slice(0,8) + pad(Number(card.dueDay)) : date;
   return datePlusMonths(anchor,index * (cadence==='Anual' ? 12 : 1));
 }
 
@@ -231,25 +296,56 @@ function saveWorkspace(event) {
   }
   if (!spec.fixed && !record.name) return;
   if (record.url && !safeStoreUrl(record.url)) return alert('Use um link HTTP ou HTTPS.');
+  if (['financeCategory','financeMethod'].includes(type)) {
+    if (financeOptions(type).some(row=>row.id!==record.id && financeOptionKey(row.name)===financeOptionKey(record.name))) {
+      return alert('Já existe uma opção com esse nome.');
+    }
+    if (existing?.name && existing.name!==record.name) record.originalName ||= existing.name;
+  }
   if (type === 'card' && ![record.closingDay,record.dueDay].every(value=>/^(?:[1-9]|[12]\d|3[01])$/.test(value))) {
     return alert('Informe dias de fechamento e vencimento entre 1 e 31.');
+  }
+  if (type==='card' && record.cycleExceptions && parseCardExceptions(record.cycleExceptions).size!==
+      record.cycleExceptions.split(/\r?\n/).filter(line=>line.trim()).length) {
+    return alert('Informe um fechamento e um vencimento válidos por linha, com um único fechamento por mês.');
+  }
+  if (type==='cardPayment' && !existing) {
+    const invoice = financeInvoices(workspaceRecords('finance'),workspaceRecords('cardPayment'))
+      .find(item=>item.cardId===record.cardId && item.date===record.date);
+    if (!invoice || amountInCents(record.amount)>invoice.total-invoice.paid) {
+      return alert('O pagamento não pode ultrapassar o saldo atual da fatura.');
+    }
   }
   if (type === 'cardPayment' && (!record.realized || record.realized > today() || amountInCents(record.amount) <= 0)) {
     return alert('Informe a data efetiva e o valor do pagamento.');
   }
   if (type === 'finance') {
+    if (form.has('method')) {
+      const credit = creditFinanceMethod(record.method,existing);
+      if (credit && !record.cardId) return alert('Selecione o cartão de crédito.');
+      if (!credit) Object.assign(record,{cardId:'',invoiceOverride:'',purchaseDate:'',invoiceClosing:'',cardRefund:false});
+    }
     record.direction ||= 'Despesa';
     record.status ||= 'Prevista';
   }
   if (type === 'finance' && record.cardId) {
     const card = workspaceRecords('card').find(row=>row.id===record.cardId);
-    if (record.cadence === 'Semanal') return alert('No cartão, use lançamento único, mensal, anual ou parcelado.');
     if (!card || record.direction !== 'Despesa' || !record.purchaseDate) return alert('Informe um cartão, a data da compra e o tipo Despesa.');
-    if (!existing || existing.cardId !== record.cardId || existing.purchaseDate !== record.purchaseDate) {
-      record.date = financeCardDue(record.purchaseDate,card.closingDay,card.dueDay);
+    if (!existing || existing.cardId!==record.cardId || existing.purchaseDate!==record.purchaseDate ||
+        (existing.invoiceOverride || '')!==(record.invoiceOverride || '')) {
+      const cycle = financeCardCycle(record.purchaseDate,card);
+      record.date = record.invoiceOverride || cycle.due;
+      record.invoiceClosing = record.invoiceOverride ? '' : cycle.closing;
     }
+    if (record.cardRefund && record.cadence && record.cadence!=='Única') return alert('Registre o estorno como lançamento único.');
     record.status = record.status === 'Cancelada' ? record.status : 'Prevista';
     record.realized = '';
+  }
+  if (type==='finance' && current?.cardId && (record.date!==current.date || record.cardId!==current.cardId)) {
+    const invoice = financeInvoices(workspaceRecords('finance'),workspaceRecords('cardPayment'))
+      .find(item=>item.cardId===current.cardId && item.date===current.date);
+    if ((invoice?.paid || current.date<today()) &&
+        !confirm('Este lançamento pertence a uma fatura passada ou com pagamento registrado. Confirma alterar apenas o vínculo da compra?')) return;
   }
   if (type === 'finance' && (!record.date || amountInCents(record.amount) <= 0)) return alert('Informe uma data e um valor positivo.');
   if (type==='finance' && current?.partialPayments?.length && (record.cardId || record.status==='Cancelada' ||
@@ -272,7 +368,13 @@ function saveWorkspace(event) {
   const next = merged.local;
   if (type==='finance' && next.quickSettlement && (next.status!=='Realizada' ||
       next.realized!==next.quickSettlement.day || next.amount!==next.quickSettlement.amount)) delete next.quickSettlement;
-  const count = Math.min(60, Math.max(1,Math.trunc(Number(record.occurrences) || 1)));
+  const schedulesToDate = type==='finance' && startingRecurrence && record.recurrenceEnd &&
+    ['Semanal','Mensal','Anual'].includes(record.cadence);
+  const recurrenceStart = record.cardId ? record.purchaseDate : record.date;
+  if (schedulesToDate && record.recurrenceEnd<recurrenceStart) return alert('A data final deve ser igual ou posterior à data inicial.');
+  const requested = Math.min(60, Math.max(1,Math.trunc(Number(record.occurrences) || (schedulesToDate?60:1))));
+  const count = schedulesToDate ? Array.from({length:requested},(_,index)=>index)
+    .filter(index=>index===0 || occurrenceDate(recurrenceStart,record.cadence,index)<=record.recurrenceEnd).length : requested;
   const total = amountInCents(record.amount);
   if (installment && total < count) return alert('O número de parcelas excede o valor disponível em centavos.');
   if (type === 'finance' && existing && startingRecurrence && count > 1) {
@@ -287,15 +389,26 @@ function saveWorkspace(event) {
   if (installment) next.amount = portion(0);
   data.workspace = data.workspace.filter(row => row.id !== record.id);
   data.workspace.push(next);
+  if (type==='finance' && existing && form.has('applyFinanceFuture')) {
+    const parent = existing.series || existing.id;
+    for (const row of futureFinanceRows(existing,parent)) {
+      if (row.id!==record.id) Object.assign(row,{
+        name:next.name,category:next.category,amount:next.amount,updated:next.updated
+      });
+    }
+  }
   if (['finance','operations'].includes(type) && startingRecurrence && count > 1 && record.date && record.cadence && record.cadence !== 'Única') {
 
     if (type === 'finance') next.seriesCreated = true;
     for (let index = 1; index < count; index++) {
       const card = record.cardId && workspaceRecords('card').find(row=>row.id===record.cardId);
-      const date = occurrenceDate(record.date,record.cadence,index,card);
+      const purchaseDate = card && !installment ? occurrenceDate(record.purchaseDate,record.cadence,index) : record.purchaseDate;
+      const cycle = card && !installment ? financeCardCycle(purchaseDate,card) : null;
+      const date = cycle?.due || occurrenceDate(record.date,record.cadence,index,card,Boolean(record.invoiceOverride));
       const occurrence = { ...next, id:`${record.id}:${index}`, date, series:record.id };
       if (type === 'finance') Object.assign(occurrence, {
-        status:'Prevista', realized:'', source:'', amount:installment ? portion(index) : next.amount
+        status:'Prevista', realized:'', source:'', amount:installment ? portion(index) : next.amount,
+        ...(card ? {purchaseDate,invoiceOverride:'',invoiceClosing:cycle?.closing || ''} : {})
       });
       data.workspace.push(occurrence);
     }
@@ -347,6 +460,8 @@ function workspaceEntry(record) {
   ];
   if (spec.history) controls.push([record.type==='goal'?'Registrar contribuição':record.type==='debt'?'Registrar parcela paga':'Registrar atualização','history']);
   if (record.type === 'staff') controls.push(['Copiar resumo','copy']);
+  if (record.type==='finance' && record.cadence!=='Parcelada' && (record.series || record.seriesCreated))
+    controls.push(['Cancelar próximas ocorrências','cancelFinanceSeries']);
   if (record.type==='finance' && record.status==='Prevista' && !record.cardId && !record.archived)
     controls.push(['Registrar valor parcial','financePartial']);
   if (record.type === 'opportunity') controls.push([workspaceComparison.has(record.id) ? 'Remover da comparação' : 'Comparar','compare']);
@@ -382,7 +497,7 @@ function workspacePanel(type, options = {}) {
     (!filters.minimum || amountInCents(row.amount) >= amountInCents(filters.minimum)));
   const select = (key, label, values) => values.length ? `<label>${label}<select data-ws-filter="${key}" data-type="${type}"><option value="">Todos</option>${values.map(value => `<option ${value===filters[key]?'selected':''}>${esc(value)}</option>`).join('')}</select></label>` : '';
   return `<div class="workspace-panel"><h3>${esc(options.title || spec.title)}</h3><div class="rowbtn">
-    ${workspaceButton(options.addLabel || 'Adicionar','create','',type)}
+    ${options.hideCreate?'':workspaceButton(options.addLabel || 'Adicionar','create','',type)}
     ${workspaceButton(archived ? 'Ver ativos' : 'Ver arquivados','showArchive','',type)}</div>
     <div class="workspace-filter">${select('status','Situação',statuses)}${select('category','Categoria',categories)}${select('nature','Tipo de gasto',natures)}${select('companyName','Empresa',companies)}
     ${type === 'opportunity' ? `<label>Remuneração mínima<input data-ws-filter="minimum" data-type="opportunity" type="number" min="0" value="${esc(filters.minimum || '')}"></label>` : ''}</div>
@@ -505,6 +620,51 @@ async function settleFinance(id, checked, expectedToken) {
   }
 }
 
+function futureFinanceRows(record, parent) {
+  const ledger = workspaceRecords('finance');
+  const invoices = financeInvoices(ledger,workspaceRecords('cardPayment'));
+  return ledger.filter(row=>row.series===parent && row.date>=today() && row.date>=record.date &&
+    row.status==='Prevista' && !row.archived && !row.partialPayments?.length &&
+    !invoices.some(invoice=>invoice.cardId===row.cardId && invoice.date===row.date && invoice.paid>0));
+}
+
+function financeAudit(ledger,invoices,cards) {
+  const byCard = new Map(cards.map(card=>[card.id,card]));
+  const issues = ledger.filter(row=>row.cardId && row.purchaseDate && row.date && !row.series && !row.invoiceOverride &&
+    row.cadence!=='Parcelada' && row.status!=='Cancelada').flatMap(row=>{
+    const card = byCard.get(row.cardId);
+    if (!card) return [];
+    const proposed = financeCardCycle(row.purchaseDate,card).due;
+    if (proposed===row.date) return [];
+    const original = invoices.find(invoice=>invoice.cardId===row.cardId && invoice.date===row.date);
+    const protectedHistory = Boolean(original?.paid || row.date<today());
+    return [{row,proposed,protectedHistory}];
+  });
+  return `<details class="finance-fold"><summary>Revisar vínculos de fatura · ${issues.length}</summary>
+    <p>Comparação com a configuração atual do cartão. As datas registradas são mantidas até que você confirme um ajuste individual.</p>
+    <ul>${issues.map(({row,proposed,protectedHistory})=>`<li>${esc(row.name)} · ${esc(row.date)} → ${esc(proposed)}
+    ${protectedHistory?' · Histórico protegido':workspaceButton('Revisar','edit',row.id)}</li>`).join('')}</ul></details>`;
+}
+
+async function settleInvoice(key, undoId) {
+  if (location.origin==='https://karolinemonteiro66-lgtm.github.io' &&
+      (!sync || sync.user!==cloudUser?.id || !await checkWorkspaceAccess(sync.user))) return renderWorkspace();
+  if (undoId) {
+    const payment = workspaceRecords('cardPayment').find(row=>row.id===undoId && row.quickInvoice && row.status!=='Cancelada');
+    if (payment) { payment.status = 'Cancelada'; save(); }
+    return;
+  }
+  const payments = workspaceRecords('cardPayment');
+  const invoice = financeInvoices(workspaceRecords('finance'),payments).find(row=>row.key===key);
+  if (!invoice || invoice.total<=invoice.paid) return renderWorkspace();
+  const round = payments.filter(row=>row.cardId===invoice.cardId && row.date===invoice.date && row.quickInvoice).length;
+  data.workspace.push({
+    id:'invoice-quick:'+key+':'+round,type:'cardPayment',name:'Pagamento integral da fatura',cardId:invoice.cardId,
+    date:invoice.date,realized:today(),amount:((invoice.total-invoice.paid)/100).toFixed(2),quickInvoice:true,persisted:true
+  });
+  save();
+}
+
 function financePanel() {
   const month = financeMonth || today().slice(0,7);
   const ledger = workspaceRecords('finance');
@@ -512,10 +672,11 @@ function financePanel() {
   const invoices = financeInvoices(ledger,workspaceRecords('cardPayment'));
   const cashEntries = financeCashEntries(ledger,invoices);
   const rows = ledger.filter(record => record.date?.startsWith(month) || record.realized?.startsWith(month) ||
-    record.purchaseDate?.startsWith(month) && !record.series);
+    !record.cardId && record.purchaseDate?.startsWith(month) && !record.series);
+  const monthLabel = parse(month+'-01').toLocaleDateString('pt-BR',{month:'long',year:'numeric'}).replace(' de ',' ');
   const monthPicker = `<div class="finance-month">
     <button type="button" class="alt" data-finance-month="-1" aria-label="Mês anterior">←</button>
-    <label>Mês de referência<input id="workspaceFinanceMonth" type="month" value="${esc(month)}"></label>
+    <label class="finance-month-picker"><span aria-hidden="true">▦ ${esc(monthLabel)}</span><input aria-label="Mês de referência" id="workspaceFinanceMonth" type="month" value="${esc(month)}"></label>
     <button type="button" class="alt" data-finance-month="1" aria-label="Próximo mês">→</button>
     <button type="button" class="alt" data-finance-month="today">Hoje</button></div>`;
   const nav = `<nav class="rowbtn finance-nav" aria-label="Seções de finanças">${[
@@ -525,7 +686,10 @@ function financePanel() {
     const income = financeSection === 'income';
     return nav + monthPicker + financeTransactions(rows.filter(row=>income ? row.direction==='Receita' : row.direction!=='Receita'),income);
   }
-  if (financeSection === 'cards') return nav + monthPicker + financeCardOverview(cards,invoices,month) + renderFinanceInvoices(invoices,cards,month) + workspacePanel('card');
+  if (financeSection === 'cards') return nav + monthPicker + financeCardOverview(cards,invoices,month) + renderFinanceInvoices(invoices,cards,month) +
+    `<div class="rowbtn">${workspaceButton('Cadastrar novo cartão','create','','card')}</div>
+    <details><summary>Gerenciar cartões cadastrados</summary>${workspacePanel('card',{hideCreate:true})}</details>
+    ${financeAudit(ledger,invoices,cards)}`;
   if (financeSection === 'debts') return nav + workspacePanel('debt');
   if (financeSection === 'goals') return nav + workspacePanel('goal');
   const totals = financeTotals(cashEntries,month,endOfFinanceMonth(month));
@@ -586,6 +750,9 @@ function financePanel() {
     <details class="finance-fold"><summary>Projeção dos próximos meses</summary>
       ${financeBalanceLine('Saldo projetado',[totals.projected,...projection.map(([,value])=>value)])}
       <div class="finance-detail">${projection.map(([label,value])=>figure(esc(label),value)).join('')}</div></details>
+    <details class="finance-fold"><summary>Categorias e formas de pagamento</summary>
+      ${workspacePanel('financeCategory',{rows:financeOptions('financeCategory')})}
+      ${workspacePanel('financeMethod',{rows:financeOptions('financeMethod')})}</details>
     <div class="rowbtn">${workspaceButton('Exportar financeiro','exportFinance')}</div>`;
 }
 
@@ -716,6 +883,9 @@ async function workspaceClick(event) {
     if (source) openWorkspace(source.type,source);
     return;
   }
+  if (event.target.id==='workspaceFinanceMonth' && event.target.showPicker) {
+    try { event.target.showPicker(); } catch { /* O seletor nativo continua disponível. */ }
+  }
   const navigation = event.target.closest('[data-finance-month]')?.dataset.financeMonth;
   if (navigation) {
     const month = financeMonth || today().slice(0,7);
@@ -723,6 +893,22 @@ async function workspaceClick(event) {
     return renderWorkspace();
   }
   if (event.target.closest('#financeUndo') && financeUndo) return settleFinance(financeUndo.id,false,financeUndo.token);
+  const optionType = event.target.closest('[data-finance-add-option]')?.dataset.financeAddOption;
+  if (optionType) {
+    const isMethod = optionType==='financeMethod';
+    const name = prompt(isMethod?'Nome da forma de pagamento':'Nome da categoria')?.trim();
+    if (!name) return;
+    if (financeOptions(optionType).some(row=>financeOptionKey(row.name)===financeOptionKey(name))) return alert('Já existe uma opção com esse nome.');
+    const classification = isMethod && confirm('Esta forma de pagamento usa cartão de crédito?')?'Crédito':'Pagamento direto';
+    data.workspace.push({id:uid(),type:optionType,name,classification,persisted:true});
+    save();
+    if (!storageFailed) {
+      const select = $(isMethod?'workspace-method':'workspace-category');
+      select.add(new Option(name,name,true,true));
+      updateFinanceFields();
+    }
+    return;
+  }
   const quickEntry = event.target.closest('[data-finance-add]');
   if (quickEntry) return openWorkspace('finance',null,{direction:quickEntry.dataset.financeAdd});
   const section = event.target.closest('[data-finance-section]');
@@ -737,7 +923,8 @@ async function workspaceClick(event) {
   const { workspaceAction:action, record:id, type } = node.dataset;
   if (['archive','delete'].includes(action) && location.origin === 'https://karolinemonteiro66-lgtm.github.io' &&
       (!sync || sync.user !== cloudUser?.id || !await checkWorkspaceAccess(sync.user))) return;
-  const record = data.workspace.find(row => row.id === id) || companyDirectory().find(row => row.id === id);
+  const record = data.workspace.find(row => row.id === id) || companyDirectory().find(row => row.id === id) ||
+    [...financeOptions('financeCategory'),...financeOptions('financeMethod')].find(row=>row.id===id);
   if (action === 'create') {
     const seed = type === 'operations' || type === 'staff' ? {companyKey:company} : type === 'finance' ? {direction:financeSection==='income'?'Receita':'Despesa'} : {};
     if (type === 'baby' && babySection) seed.category = babySection;
@@ -779,6 +966,18 @@ async function workspaceClick(event) {
   if (action === 'preferences') return openWorkspace('preferences',workspaceRecords('preferences')[0],professionalDefaults);
   if (action === 'workspaceSettings') return openWorkspace('workspaceSettings',workspaceRecords('workspaceSettings')[0]);
   if (action === 'babySettings') return openWorkspace('babySettings',workspaceRecords('babySettings')[0]);
+  if (action==='cancelFinanceSeries' && record && record.cadence!=='Parcelada') {
+    if (location.origin==='https://karolinemonteiro66-lgtm.github.io' &&
+        (!sync || sync.user!==cloudUser?.id || !await checkWorkspaceAccess(sync.user))) return;
+    const parent = record.series || record.id;
+    const future = futureFinanceRows(record,parent);
+    if (future.length && confirm(`Cancelar ${future.length} ocorrência(s) pendente(s), preservando o histórico?`)) {
+      for (const row of future) row.status = 'Cancelada';
+      save();
+    }
+    return;
+  }
+  if (action==='undoInvoice') return settleInvoice('',id);
   if (action === 'payInvoice') {
     const invoice = financeInvoices(workspaceRecords('finance'),workspaceRecords('cardPayment')).find(row=>row.key===id);
     if (!invoice || invoice.paid >= invoice.total) return;
@@ -881,7 +1080,7 @@ async function importOpportunities(input) {
 }
 
 document.getElementById('workspaceFields').addEventListener('input',event=>{
-  if (workspaceEditor?.type==='finance' && ['date','purchaseDate','occurrences'].includes(event.target.name)) updateFinanceFields();
+  if (workspaceEditor?.type==='finance' && ['date','purchaseDate','invoiceOverride','recurrenceEnd','amount','occurrences'].includes(event.target.name)) updateFinanceFields();
 });
 
 document.addEventListener('change',event => {
@@ -889,6 +1088,8 @@ document.addEventListener('change',event => {
   if (node.closest('#workspaceFields') && workspaceEditor?.type==='finance') updateFinanceFields();
   if (node.id === 'workspaceOpportunityImport') { importOpportunities(node); return; }
   if (node.id === 'workspaceBabyList') { babySection = node.value; renderWorkspace(); }
+  if (node.dataset.payInvoice && node.checked) return settleInvoice(node.dataset.payInvoice);
+  if (node.dataset.undoInvoice && !node.checked) return settleInvoice('',node.dataset.undoInvoice);
   if (node.dataset.financeCheck) return settleFinance(node.dataset.financeCheck,node.checked);
   if (node.id==='financeStatus' || node.id==='financeOrder') {
     if (node.id==='financeStatus') financeStatus = node.value;

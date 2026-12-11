@@ -111,7 +111,7 @@ async function fillWorkspace(page, selector, fields) {
     for (const [direction,title] of [['Receita','Receita'],['Despesa','Despesa']]) {
       await page.locator(`[data-finance-add="${direction}"]`).click();
       assert.equal(await page.locator('#workspaceEditTitle').textContent(),title);
-      assert.equal(await page.locator('#workspace-category').isVisible(),false);
+      assert.equal(await page.locator('#workspace-category').isVisible(),direction==='Despesa');
       assert.equal(await page.locator('#workspace-realized').isVisible(),false);
       assert.equal(await page.locator('#workspace-cardId').count(),direction==='Receita' ? 0 : 1);
       await page.locator('#workspaceDialog').getByRole('button',{name:'Cancelar'}).click();
@@ -152,13 +152,33 @@ async function fillWorkspace(page, selector, fields) {
     });
     const card = await page.evaluate(()=>workspaceRecords('card')[0].id);
     await page.locator('[data-finance-section="expenses"]').click();
+    await page.locator('#workspaceFinance [data-type="finance"][data-workspace-action="create"]').click();
+    await page.locator('#workspace-name').fill('Rascunho preservado');
+    page.once('dialog',dialog=>dialog.accept('Alimentação'));
+    await page.locator('[data-finance-add-option="financeCategory"]').click();
+    assert.equal(await page.locator('#workspace-category').inputValue(),'Alimentação');
+    assert.equal(await page.locator('#workspace-name').inputValue(),'Rascunho preservado');
+    const methodDialogs = dialog=>dialog.type()==='prompt' ? dialog.accept('Cartão da casa') : dialog.accept();
+    page.on('dialog',methodDialogs);
+    await page.locator('[data-finance-add-option="financeMethod"]').click();
+    await page.locator('#workspace-cardId').waitFor();
+    page.off('dialog',methodDialogs);
+    assert.equal(await page.locator('#workspace-method').inputValue(),'Cartão da casa');
+    await page.locator('#workspaceCancel').click();
+
+    await page.locator('[data-finance-section="expenses"]').click();
     await fillWorkspace(page,'#workspaceFinance [data-type="finance"][data-workspace-action="create"]',{
-      name:'Compra no cartão',cardId:card,purchaseDate:day,amount:'40.00',nature:'Variável'
+      name:'Compra no cartão',method:'Cartão de crédito',cardId:card,purchaseDate:day,invoiceOverride:'2027-01-12',amount:'40.00',nature:'Variável'
     });
     const due = await page.evaluate(()=>workspaceRecords('finance').find(row=>row.cardId).date);
+    assert.equal(due,'2027-01-12');
     await page.locator('#workspaceFinanceMonth').fill(due.slice(0,7));
     await page.locator('#workspaceFinanceMonth').dispatchEvent('change');
     await page.locator('[data-finance-section="cards"]').click();
+    await page.locator('[data-pay-invoice]').click();
+    assert.equal(await page.evaluate(()=>workspaceRecords('cardPayment').filter(row=>row.quickInvoice && row.status!=='Cancelada').length),1);
+    await page.locator('[data-undo-invoice]').click();
+    assert.equal(await page.evaluate(()=>workspaceRecords('cardPayment').filter(row=>row.quickInvoice && row.status==='Cancelada').length),1);
     await page.locator('summary').filter({hasText:'Cartão de teste ·'}).click();
     await fillWorkspace(page,'#workspaceFinance [data-workspace-action="payInvoice"]',{amount:'40.00',realized:day});
     const moneyCheck = await page.evaluate(()=>{
@@ -171,6 +191,25 @@ async function fillWorkspace(page, selector, fields) {
         monthClamped:financeCardDue('2027-01-31',31,31)};
     });
     assert.deepEqual(moneyCheck,{remaining:0,cashOut:4000,direct:0,monthClamped:'2027-02-28'});
+    const cycles = await page.evaluate(()=>{
+      const basic = {closingDay:5,dueDay:12};
+      return ['2026-12-03','2026-12-04','2026-12-05','2026-12-06','2026-12-10','2027-01-06'].map(date=>financeCardCycle(date,basic).due)
+        .concat(financeCardCycle('2026-12-05',{...basic,closingRule:'Próxima fatura'}).due,
+          financeCardCycle('2028-01-30',{closingDay:31,dueDay:31}).due,
+          financeCardCycle('2026-12-03',{...basic,dueCycle:'Mês seguinte'}).due);
+    });
+    assert.deepEqual(cycles,['2026-12-12','2026-12-12','2026-12-12','2027-01-12','2027-01-12','2027-02-12',
+      '2027-01-12','2028-02-29','2027-01-12']);
+    assert.equal(await page.evaluate(()=>financeCardCycle('2026-12-05',{
+      closingDay:5,dueDay:12,cycleExceptions:'2026-12-07, 2026-12-16'
+    }).due),'2026-12-16');
+    assert.equal(await page.evaluate(()=>{
+      const card = {id:'refund-card',closingDay:5,dueDay:12};
+      const charge = {id:'x',type:'finance',cardId:card.id,date:'2026-12-12',amount:'100'};
+      const refund = {...charge,id:'y',amount:'20',cardRefund:true};
+      return financeInvoices([charge,refund],[])[0].total;
+    }),8000);
+
     await page.locator('[data-finance-section="income"]').click();
     await page.locator('#workspaceFinanceMonth').fill('2026-12');
     await page.locator('#workspaceFinanceMonth').dispatchEvent('change');
@@ -310,6 +349,27 @@ async function fillWorkspace(page, selector, fields) {
     await page.locator('#openPlannerSearch').click();
     await page.locator('#plannerSearchInput').fill('opOrTuniDAde');
     assert.match(await page.locator('#plannerSearchResults').textContent(),/Oportunidade de teste/);
+    await page.locator('#plannerSearch').getByRole('button',{name:'Fechar'}).click();
+    await page.locator('[data-tab="financas"]').evaluate(node=>node.click());
+    await page.locator('[data-finance-section="expenses"]').click();
+    const createExpense = '#workspaceFinance [data-type="finance"][data-workspace-action="create"]';
+    await fillWorkspace(page,createExpense,{
+      name:'Assinatura no cartão',method:'Cartão da casa',cardId:card,purchaseDate:'2026-12-31',
+      amount:'25.00',cadence:'Mensal',recurrenceEnd:'2027-02-28'
+    });
+    assert.deepEqual(await page.evaluate(()=>workspaceRecords('finance').filter(row=>row.name==='Assinatura no cartão')
+      .map(row=>[row.purchaseDate,row.date])),[
+        ['2026-12-31','2027-01-31'],['2027-01-31','2027-02-28'],['2027-02-28','2027-03-31']
+      ]);
+    await fillWorkspace(page,createExpense,{
+      name:'Parcelamento na virada',method:'Cartão de crédito',cardId:card,purchaseDate:'2026-11-30',
+      amount:'10.00',cadence:'Parcelada',occurrences:'3'
+    });
+    assert.deepEqual(await page.evaluate(()=>workspaceRecords('finance').filter(row=>row.name==='Parcelamento na virada')
+      .map(row=>[row.date,row.amount])),[
+        ['2026-12-31','3.34'],['2027-01-31','3.33'],['2027-02-28','3.33']
+      ]);
+
 
     assert.deepEqual(errors,[]);
     console.log('PASS: seções exclusivas, projeções no calendário e checklist, parcelamento, Matteo, quatro larguras e recarga offline.');

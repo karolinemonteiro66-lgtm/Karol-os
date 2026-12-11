@@ -9,12 +9,34 @@ function endOfFinanceMonth(month) {
   return iso(date);
 }
 
-function financeCardDue(purchase, closingDay, dueDay) {
+function parseCardExceptions(value) {
+  const exceptions = new Map();
+  const valid = date=>/^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(parse(date).getTime()) && iso(parse(date))===date;
+  for (const line of (value || '').split(/\r?\n/)) {
+    const [closing,due,extra] = line.split(',').map(part=>part.trim());
+    if (!closing || !due || extra || !valid(closing) || !valid(due) || due<closing) continue;
+    exceptions.set(closing.slice(0,7),{closing,due});
+  }
+  return exceptions;
+}
+
+function financeCardCycle(purchase, card) {
   const month = purchase.slice(0,7);
-  const closing = Math.min(Number(closingDay), Number(endOfFinanceMonth(month).slice(-2)));
-  const offset = Number(purchase.slice(-2)) > closing ? 1 : 0;
-  const dueOffset = Number(dueDay) <= Number(closingDay) ? 1 : 0;
-  return datePlusMonths(month + '-' + pad(Number(dueDay)),offset + dueOffset);
+  const closingDay = Number(card.closingDay);
+  const dueDay = Number(card.dueDay);
+  const exceptions = parseCardExceptions(card.cycleExceptions);
+  const firstClose = exceptions.get(month)?.closing || datePlusMonths(month+'-'+pad(closingDay),0);
+  const offset = purchase > firstClose || purchase === firstClose && card.closingRule==='Próxima fatura' ? 1 : 0;
+  const closing = datePlusMonths(month+'-'+pad(closingDay),offset);
+  const exception = exceptions.get(closing.slice(0,7));
+  if (exception) return exception;
+  const nextMonth = card.dueCycle==='Mês seguinte' || dueDay<=closingDay;
+  const due = datePlusMonths(closing.slice(0,7)+'-'+pad(dueDay),Number(nextMonth));
+  return { closing, due };
+}
+
+function financeCardDue(purchase, closingDay, dueDay) {
+  return financeCardCycle(purchase,{closingDay,dueDay}).due;
 }
 
 function financeInvoices(ledger, payments) {
@@ -24,8 +46,9 @@ function financeInvoices(ledger, payments) {
     const key = JSON.stringify([row.cardId,row.date]);
     const invoice = invoices.get(key) || { key, cardId:row.cardId,date:row.date,charges:[],payments:[],total:0,paid:0 };
     const payment = row.type === 'cardPayment';
+    if (!payment && row.invoiceClosing) invoice.closing = row.invoiceClosing;
     invoice[payment ? 'payments' : 'charges'].push(row);
-    invoice[payment ? 'paid' : 'total'] += amountInCents(row.amount);
+    invoice[payment ? 'paid' : 'total'] += amountInCents(row.amount)*(row.cardRefund && !payment ? -1 : 1);
     invoices.set(key,invoice);
   }
   return [...invoices.values()].sort((a,b)=>a.date.localeCompare(b.date));
@@ -87,17 +110,32 @@ function renderFinanceDaily(daily) {
 }
 
 function renderFinanceInvoices(invoices, cards, month) {
-  const names = new Map(cards.map(card=>[card.id,card.name]));
+  const byCard = new Map(cards.map(card=>[card.id,card]));
   const due = invoices.filter(invoice=>invoice.date.startsWith(month) ||
     invoice.payments.some(payment=>payment.realized?.startsWith(month)));
   return `<section class="workspace-panel"><h3>Faturas do mês</h3>
     <p class="muted">As compras aparecem na fatura. O pagamento entra no saldo diário.</p>
-    ${due.map(invoice=>`<details class="workspace-entry" data-ws-entry="${esc('invoice:'+invoice.key)}"><summary>
-      <strong>${esc(names.get(invoice.cardId) || 'Cartão arquivado')} · ${esc(fmt(parse(invoice.date)))}</strong>
-      <small>Total ${money(invoice.total)} · Pago ${money(invoice.paid)} · ${invoice.paid > invoice.total
-        ? 'Crédito ' + money(invoice.paid-invoice.total) : 'Em aberto ' + money(invoice.total-invoice.paid)}</small></summary>
-      <ul>${invoice.charges.map(row=>`<li>${esc(row.name)} · ${money(amountInCents(row.amount))} ${workspaceButton('Editar','edit',row.id)}</li>`).join('')}
-      ${invoice.payments.map(row=>`<li>Pagamento em ${esc(fmt(parse(row.realized)))} · ${money(amountInCents(row.amount))} ${workspaceButton('Editar','edit',row.id)}</li>`).join('')}</ul>
-      ${invoice.total>invoice.paid ? workspaceButton('Registrar pagamento','payInvoice',invoice.key) : ''}</details>`).join('') ||
+    ${due.map(invoice=>{
+      const card = byCard.get(invoice.cardId);
+      const pending = Math.max(0,invoice.total-invoice.paid);
+      const status = pending ? invoice.date<today()?'Em atraso':'Em aberto' : invoice.total>0?'Paga':'Sem saldo a pagar';
+      const quick = invoice.payments.filter(row=>row.quickInvoice).at(-1);
+      const closing = invoice.closing || (card && datePlusMonths(invoice.date.slice(0,7)+'-'+pad(Number(card.closingDay)),
+        card.dueCycle==='Mês seguinte' || Number(card.dueDay)<=Number(card.closingDay) ? -1 : 0));
+      const title = card?.name || 'Cartão arquivado';
+      return `<div class="finance-invoice-row">
+      <details class="workspace-entry" data-ws-entry="${esc('invoice:'+invoice.key)}"><summary>
+      <strong>${esc(title)} · ${esc(parse(invoice.date).toLocaleDateString('pt-BR',{month:'long',year:'numeric'}))}</strong>
+      <small>${status} · Total ${money(invoice.total)} · Pago ${money(invoice.paid)} · Em aberto ${money(pending)}</small>
+      <small>${closing ? 'Fecha ' + esc(fmt(parse(closing))) + ' · ' : ''}Vence ${esc(fmt(parse(invoice.date)))}</small></summary>
+      <ul>${invoice.charges.map(row=>`<li>${esc(row.name)} · ${money(amountInCents(row.amount)*(row.cardRefund?-1:1))}
+      ${row.purchaseDate?' · Compra em '+esc(fmt(parse(row.purchaseDate))):''} ${workspaceButton('Editar','edit',row.id)}</li>`).join('')}
+      ${invoice.payments.map(row=>`<li>Pagamento em ${esc(fmt(parse(row.realized)))} · ${money(amountInCents(row.amount))}
+      ${row.quickInvoice?workspaceButton('Desfazer pagamento rápido','undoInvoice',row.id):''}</li>`).join('')}</ul>
+      ${pending ? workspaceButton('Registrar pagamento','payInvoice',invoice.key) : ''}</details>
+      ${pending ? `<label class="finance-invoice-check"><input type="checkbox" class="finance-check" data-pay-invoice="${esc(invoice.key)}"> Marcar como paga</label>` : ''}
+      ${!pending && quick ? `<label class="finance-invoice-check"><input type="checkbox" class="finance-check" checked data-undo-invoice="${esc(quick.id)}"> Paga · desmarcar</label>` : ''}
+      </div>`;
+    }).join('') ||
       '<p class="muted">Nenhuma fatura no mês.</p>'}</section>`;
 }

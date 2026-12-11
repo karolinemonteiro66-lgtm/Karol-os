@@ -242,3 +242,9 @@ button:disabled {
 .finance-balance > div:first-child strong { font-size:1.55rem; }
 .finance-balance > div:nth-child(2) strong { font-size:1.15rem; }
 .finance-check-target { min-width:36px; min-height:44px; display:grid; align-items:center; justify-items:start; }
+.finance-month .finance-month-picker { position:relative; display:grid; place-items:center; flex:1 1 9rem; min-height:43px;
+  border:1px solid #d8e4da; border-radius:9px; color:#075c48; background:#f3f7f3; text-transform:capitalize; }
+.finance-month-picker input { position:absolute; inset:0; height:100%; margin:0; opacity:0; cursor:pointer; }
+.finance-month-picker:focus-within { outline:2px solid #075c48; }
+.finance-invoice-row { border-bottom:1px solid #e4ebe5; padding-bottom:10px; }
+.finance-invoice-check { display:flex; align-items:center; gap:8px; min-height:44px; }
