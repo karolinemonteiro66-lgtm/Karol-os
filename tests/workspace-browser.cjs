@@ -113,6 +113,13 @@ async function fillWorkspace(page, selector, fields) {
       name:'Compra de teste',date:day,amount:'10.00',cadence:'Parcelada',occurrences:'3'
     });
     assert.deepEqual(await page.evaluate(()=>workspaceRecords('finance').map(row=>row.amount)),['3.34','3.33','3.33']);
+    const followingMonth = await page.evaluate(date=>datePlusMonths(date,1).slice(0,7),day);
+    await page.locator('#workspaceFinanceMonth').fill(followingMonth);
+    await page.locator('#workspaceFinanceMonth').dispatchEvent('change');
+    assert.match(await page.locator('#workspaceFinance').textContent(),/Parcela 2\/3/);
+    await page.locator('[data-finance-section="overview"]').click();
+    assert.match(await page.locator('.finance-agenda').textContent(),/Compra de teste.*3,33/s);
+    assert.match(await page.locator('.finance-snapshot').textContent(),/A pagar no mês.*3,33/s);
     await page.locator('[data-finance-section="cards"]').click();
     await fillWorkspace(page,'#workspaceFinance [data-type="card"][data-workspace-action="create"]',{
       name:'Cartão de teste',closingDay:'31',dueDay:'31'

@@ -190,6 +190,8 @@ function updateFinanceFields() {
   }
   const preview = $('financeRepeatPreview');
   const cadence = value('cadence');
+  const amountLabel = $('workspace-amount').closest('label');
+  amountLabel.firstChild.textContent = cadence==='Parcelada' ? 'Valor total da compra (R$)' : 'Valor (R$)';
   const count = Number(countInput?.value);
   const purchaseDate = value('purchaseDate');
   const date = card && purchaseDate ? financeCardDue(purchaseDate,card.closingDay,card.dueDay) : value('date');
@@ -299,8 +301,12 @@ function workspaceButton(label, action, id = '', type = '') {
 
 function workspaceSummary(record) {
   switch (record.type) {
-    case 'finance': return [record.direction, record.nature, money(amountInCents(record.amount)), record.date, record.realized,
+    case 'finance': {
+      const installment = record.cadence === 'Parcelada' && Number(record.occurrences)>1
+        ? `Parcela ${record.series ? Number(record.id.slice(record.series.length+1))+1 : 1}/${record.occurrences}` : '';
+      return [record.direction, installment, record.nature, money(amountInCents(record.amount)), record.date, record.realized,
       record.cardId && record.status !== 'Cancelada' ? 'Na fatura' : record.status];
+    }
     case 'card': return ['Fecha dia '+record.closingDay, 'Vence dia '+record.dueDay];
     case 'cardPayment': return [money(amountInCents(record.amount)),record.realized];
     case 'opportunity': return [record.companyName, record.status, record.amount ? money(amountInCents(record.amount)) : '', record.interview, record.date];
@@ -402,11 +408,8 @@ function financePanel() {
   if (financeSection === 'goals') return nav + workspacePanel('goal');
   const totals = financeTotals(cashEntries,month,endOfFinanceMonth(month));
   const daily = financeDailyRows(cashEntries,month);
-  const pending = ledger.filter(record=>!record.cardId && record.status==='Prevista' && !record.archived)
-    .sort((a,b)=>(a.date || '').localeCompare(b.date || ''));
-  const visibleIncome = totals.received;
-  const visibleExpense = totals.paid;
-  const scale = Math.max(visibleIncome,visibleExpense,1);
+  const pending = cashEntries.filter(row=>row.status==='Prevista' && row.date?.startsWith(month))
+    .sort((a,b)=>a.date.localeCompare(b.date));
   const expenseBreakdown = new Map([['Fixo',0],['Variável',0],['Sem classificação',0]]);
   for (const row of ledger) {
     const date = row.cardId ? row.date : row.realized || row.date;
@@ -415,29 +418,37 @@ function financePanel() {
       expenseBreakdown.set(nature,(expenseBreakdown.get(nature) || 0)+amountInCents(row.amount));
     }
   }
-  const indicators = [
-    ['Saldo ao fim do mês','balance'],['Receitas previstas','expectedIncome'],['Receitas recebidas','received'],
-    ['Despesas previstas','expectedExpense'],['Despesas pagas','paid'],['Receitas em aberto de meses anteriores','priorIncome'],['Despesas em aberto de meses anteriores','priorExpense'],
-    ['Despesas atrasadas','overdue'],['Saldo projetado','projected']
-  ];
+  const figure = (label,value) => `<div><span>${label}</span><strong>${money(value)}</strong></div>`;
   return nav + `<div class="rowbtn finance-quick">
     <button type="button" data-finance-add="Receita">Nova receita</button>
     <button type="button" class="alt" data-finance-add="Despesa">Nova despesa</button></div>
     <h3>Visão geral do mês</h3>${monthPicker}
-    <div class="miniStats">${indicators.map(([label,key]) => `<span class="pill">${label} · ${esc(money(totals[key]))}</span>`).join('')}</div>
-    <p class="muted">Gastos do mês por tipo, incluindo compras no cartão nas respectivas faturas</p>
-    <div class="miniStats">${[...expenseBreakdown].map(([label,value])=>`<span class="pill">${esc(label)} · ${money(value)}</span>`).join('')}</div>
-    <div class="workspace-chart"><label>Recebido <progress value="${visibleIncome}" max="${scale}"></progress></label>
-    <label>Pago <progress value="${visibleExpense}" max="${scale}"></progress></label></div>
-    <details><summary>Contas pendentes e compromissos futuros · ${pending.length}</summary><ul>
-    ${pending.map(row=>`<li>${esc(row.date)} · ${esc(row.name)} · ${esc(money(amountInCents(row.amount)))}
-      ${row.date<today() && row.direction==='Despesa'?' · Atrasada':''} ${workspaceButton('Abrir','edit',row.id)}</li>`).join('')}</ul></details>
-    <details><summary>Projeção dos próximos meses</summary><ul>${[1,2,3].map(offset => {
-      const start = datePlusMonths(month + '-01', offset);
-      const end = parse(datePlusMonths(start,1)); end.setDate(0);
-      return `<li>${esc(start.slice(0,7))} · ${esc(money(financeTotals(cashEntries,start.slice(0,7),iso(end)).projected))}</li>`;
-    }).join('')}</ul></details><div class="rowbtn">${workspaceButton('Exportar financeiro','exportFinance')}</div>
-    ${renderFinanceDaily(daily)}`;
+    <div class="finance-snapshot">
+      <div class="finance-balance">
+        ${figure('Saldo registrado até o fim do mês',totals.balance)}
+        ${figure('Saldo projetado com valores em aberto',totals.projected)}
+      </div>
+      <section><h4>Entradas</h4>${figure('Recebido',totals.received)}${figure('A receber no mês',totals.expectedIncome)}</section>
+      <section><h4>Saídas</h4>${figure('Pago',totals.paid)}${figure('A pagar no mês',totals.expectedExpense)}</section>
+    </div>
+    <section class="finance-agenda"><h3>A receber e a pagar neste mês</h3>
+    ${pending.length ? `<ul>${pending.map(row=>`<li><div><strong>${esc(row.name || 'Fatura de cartão')}</strong>
+      <small>${esc(fmt(parse(row.date)))} · ${row.direction==='Receita'?'A receber':row.date<today()?'Em atraso':'A pagar'}</small></div>
+      <div class="finance-due-value"><strong>${money(amountInCents(row.amount))}</strong>
+      ${row.id ? workspaceButton('Abrir','edit',row.id) : '<button type="button" class="alt" data-finance-section="cards">Ver cartões</button>'}</div></li>`).join('')}</ul>` :
+      '<p class="muted">Nenhum lançamento em aberto neste mês.</p>'}</section>
+    <details class="finance-fold"><summary>Valores em aberto de meses anteriores</summary>
+      <div class="finance-detail">${figure('A receber',totals.priorIncome)}${figure('A pagar',totals.priorExpense)}</div>
+    </details>
+    <details class="finance-fold"><summary>Movimento por dia</summary>${renderFinanceDaily(daily)}</details>
+    <details class="finance-fold"><summary>Gastos por tipo</summary><div class="finance-detail">
+      ${[...expenseBreakdown].map(([label,value])=>figure(label,value)).join('')}</div></details>
+    <details class="finance-fold"><summary>Projeção dos próximos meses</summary><div class="finance-detail">${[1,2,3].map(offset=>{
+      const target = datePlusMonths(month + '-01',offset).slice(0,7);
+      const label = parse(target+'-01').toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+      return figure(esc(label),financeTotals(cashEntries,target,endOfFinanceMonth(target)).projected);
+    }).join('')}</div></details>
+    <div class="rowbtn">${workspaceButton('Exportar financeiro','exportFinance')}</div>`;
 }
 
 function renderWorkspace() {
