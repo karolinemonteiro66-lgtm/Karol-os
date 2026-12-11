@@ -39,6 +39,8 @@ async function fillWorkspace(page, selector, fields) {
       save();
     },{later,near});
     assert.match(await page.locator('#week').textContent(),/Descrição da reunião/);
+    assert.equal(await page.locator('#week .week-column').count(),2);
+    assert.deepEqual(await page.locator('#week .week-column').evaluateAll(columns=>columns.map(column=>column.children.length)),[4,3]);
     assert.doesNotMatch(await page.locator('#priorities').textContent(),/Nesta semana/);
     assert.match(await page.locator('#priorities').textContent(),/Destaque futuro/);
     assert.match(await page.locator('#upcoming').textContent(),/Futuro normal/);
@@ -67,7 +69,7 @@ async function fillWorkspace(page, selector, fields) {
     await page.locator('[data-tab="trabalho"]').click();
     await page.locator('summary').filter({hasText:'Minhas oportunidades'}).click();
     await fillWorkspace(page,'#workspaceOpportunities [data-workspace-action="create"]',{
-      name:'Oportunidade de teste', companyName:'Empresa fictícia', interview:day, time:'09:30', status:'Entrevista agendada'
+      name:'Oportunidade de teste', companyName:'Empresa fictícia', interview:day, date:later, time:'09:30', status:'Entrevista agendada'
     });
     await page.locator('[data-tab="calendario"]').click();
     await page.locator(`#monthGrid [data-date="${day}"]`).click();
@@ -75,26 +77,32 @@ async function fillWorkspace(page, selector, fields) {
     assert.equal(await page.evaluate(()=>data.events.some(row=>row.name.includes('Oportunidade'))),false);
 
     await page.locator('[data-tab="areas"]').click();
+    assert.match(await page.locator('#workspaceFollow').textContent(),/Retornos de oportunidades.*Empresa fictícia/s);
+    assert.equal(await page.evaluate(()=>workspaceRecords('follow').length),1);
     await page.locator('#areaButtons button').getByText('Finanças',{exact:true}).click();
     assert.equal(await page.locator('#workspaceFinance').isVisible(),true);
     const financeTab = page.locator('#tabs [data-tab="tarefas"] + [data-tab="financas"]');
     await financeTab.click();
     assert.equal(await financeTab.getAttribute('aria-current'),'page');
     assert.equal(await page.locator('#workspaceFinance').isVisible(),true);
+    await page.locator('[data-finance-section="expenses"]').click();
     await fillWorkspace(page,'#workspaceFinance [data-type="finance"][data-workspace-action="create"]',{
       name:'Compra de teste',date:day,amount:'10.00',cadence:'Parcelada',occurrences:'3'
     });
     assert.deepEqual(await page.evaluate(()=>workspaceRecords('finance').map(row=>row.amount)),['3.34','3.33','3.33']);
+    await page.locator('[data-finance-section="cards"]').click();
     await fillWorkspace(page,'#workspaceFinance [data-type="card"][data-workspace-action="create"]',{
       name:'Cartão de teste',closingDay:'31',dueDay:'31'
     });
     const card = await page.evaluate(()=>workspaceRecords('card')[0].id);
+    await page.locator('[data-finance-section="expenses"]').click();
     await fillWorkspace(page,'#workspaceFinance [data-type="finance"][data-workspace-action="create"]',{
       name:'Compra no cartão',cardId:card,purchaseDate:day,amount:'40.00',nature:'Variável'
     });
     const due = await page.evaluate(()=>workspaceRecords('finance').find(row=>row.cardId).date);
     await page.locator('#workspaceFinanceMonth').fill(due.slice(0,7));
     await page.locator('#workspaceFinanceMonth').dispatchEvent('change');
+    await page.locator('[data-finance-section="cards"]').click();
     await page.locator('summary').filter({hasText:'Cartão de teste ·'}).click();
     await fillWorkspace(page,'#workspaceFinance [data-workspace-action="payInvoice"]',{amount:'40.00',realized:day});
     const moneyCheck = await page.evaluate(()=>{
@@ -107,6 +115,29 @@ async function fillWorkspace(page, selector, fields) {
         monthClamped:financeCardDue('2027-01-31',31,31)};
     });
     assert.deepEqual(moneyCheck,{remaining:0,cashOut:4000,direct:0,monthClamped:'2027-02-28'});
+    await page.locator('[data-finance-section="income"]').click();
+    await page.locator('#workspaceFinanceMonth').fill('2026-12');
+    await page.locator('#workspaceFinanceMonth').dispatchEvent('change');
+    await fillWorkspace(page,'#workspaceFinance [data-type="finance"][data-workspace-action="create"]',{
+      name:'Receita dia 5',date:'2026-12-05',amount:'500'
+    });
+    const salary = page.locator('#workspaceFinance .workspace-entry').filter({hasText:'Receita dia 5'});
+    await salary.locator('summary').click();
+    await fillWorkspace(page,'#workspaceFinance .workspace-entry [data-workspace-action="edit"]',{
+      cadence:'Mensal',generateSeries:true,occurrences:'3'
+    });
+    await fillWorkspace(page,'#workspaceFinance [data-type="finance"][data-workspace-action="create"]',{
+      name:'Receita dia 20',date:'2026-12-20',amount:'500',cadence:'Mensal',occurrences:'3'
+    });
+    const january = await page.evaluate(()=>{
+      const rows = workspaceRecords('finance').filter(row=>row.direction==='Receita');
+      return {dates:rows.map(row=>row.date).sort(),totals:financeTotals(rows,'2027-01','2027-01-31')};
+    });
+    assert.deepEqual(january.dates,['2026-12-05','2026-12-20','2027-01-05','2027-01-20','2027-02-05','2027-02-20']);
+    assert.equal(january.totals.expectedIncome,100000);
+    assert.equal(january.totals.priorIncome,100000);
+    assert.equal(january.totals.received,0);
+
     await page.locator('[data-tab="areas"]').click();
     await page.locator('#areaButtons button').getByText('Saúde',{exact:true}).click();
     await page.evaluate(day=>{data.events.push({id:'saude-legado',name:'Consulta pessoal antiga',date:day,area:'Saúde & bebê'});save();},day);
@@ -126,6 +157,14 @@ async function fillWorkspace(page, selector, fields) {
     assert.match(await page.locator('#workspaceBaby').textContent(),/Compromisso de teste do Matteo/);
     assert.equal(await page.evaluate(()=>data.events.filter(event=>event.name==='Compromisso de teste do Matteo').length),1);
     assert.doesNotMatch(await page.locator('#areaItems').textContent(),/Compromisso de teste do Matteo/);
+    await page.locator('#workspaceBabyList').selectOption('Enxoval');
+    await fillWorkspace(page,'#workspaceBaby [data-type="baby"][data-workspace-action="create"]',{
+      name:'Item novo de enxoval',amount:'125.00'
+    });
+    assert.match(await page.locator('#workspaceBaby').textContent(),/Orçamento informado.*137,00/);
+    await page.locator('#workspaceBabyList').selectOption('Quarto');
+    assert.doesNotMatch(await page.locator('#workspaceBaby').textContent(),/Item novo de enxoval/);
+
 
     await page.route('https://loja.example.com/produto',route=>route.fulfill({contentType:'text/html',
       headers:{'access-control-allow-origin':'*'},body:`<meta property="og:title" content="Produto de teste">
@@ -146,11 +185,21 @@ async function fillWorkspace(page, selector, fields) {
     await page.locator('#wishRenamedListName').fill('Lista renomeada');
     await page.locator('#wishRenameList button').click();
     assert.match(await page.locator('#wishItems').textContent(),/Lista renomeada/);
+    assert.match(await page.locator('#wishTotal').textContent(),/29,90/);
+    assert.equal(await page.locator('#wishCount').textContent(),'1 item');
+    await page.getByText('Foto indisponível',{exact:true}).waitFor();
+    const menu = page.locator('#wishItems details');
+    assert.equal(await menu.getByRole('button',{name:'Planejar compra'}).count(),0);
+    await menu.locator('summary').click();
+    await menu.getByRole('button',{name:'Planejar compra'}).waitFor();
+    await page.locator('#wishFilters').selectOption('list:Casa');
+    assert.equal(await page.locator('#wishCount').textContent(),'0 itens');
+    await page.locator('#wishFilters').selectOption(listId);
     assert.equal(await page.evaluate(()=>wishProducts().find(product=>product.name==='Produto de teste').listId),listId);
 
     for (const width of [320,390,900,1440]) {
       await page.setViewportSize({width,height:800});
-      for (const tab of ['inicio','calendario','areas','trabalho']) {
+      for (const tab of ['inicio','calendario','areas','trabalho','wishlist','financas']) {
         await page.locator(`[data-tab="${tab}"]`).click();
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       }
@@ -164,10 +213,25 @@ async function fillWorkspace(page, selector, fields) {
     const chunks = [];
     for await (const chunk of stream) chunks.push(chunk);
     const backup = JSON.parse(Buffer.concat(chunks).toString());
-    assert.equal(backup.workspace.filter(row=>row.type==='finance').length,4);
+    assert.equal(backup.workspace.filter(row=>row.type==='finance').length,10);
+    const fresh = await browser.newContext();
+    try {
+      const restored = await fresh.newPage();
+      restored.on('dialog', dialog=>dialog.accept());
+      await restored.goto(fixture.url);
+      await restored.locator('[data-tab="backup"]').click();
+      await restored.locator('#import').setInputFiles({
+        name:'backup-isolado.json',mimeType:'application/json',buffer:Buffer.concat(chunks)
+      });
+      await restored.waitForFunction(()=>workspaceRecords('finance').length===10);
+      assert.deepEqual(await restored.evaluate(()=>data.workspace.map(record=>record.id).sort()),
+        backup.workspace.map(record=>record.id).sort());
+    } finally {
+      await fresh.close();
+    }
     await context.setOffline(true);
     await page.reload();
-    assert.equal(await page.evaluate(()=>workspaceRecords('finance').length),4);
+    assert.equal(await page.evaluate(()=>workspaceRecords('finance').length),10);
     assert.deepEqual(errors,[]);
     console.log('PASS: seções exclusivas, projeções no calendário e checklist, parcelamento, Matteo, quatro larguras e recarga offline.');
   } finally {

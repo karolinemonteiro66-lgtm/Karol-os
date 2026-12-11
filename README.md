@@ -92,3 +92,14 @@ A visão mensal de Finanças mostra o saldo inicial, o movimento por dia, o sald
 Na Wishlist, **Gerenciar listas de compras** permite criar e renomear listas sem mover os produtos vinculados. **Buscar foto e preço** consulta o link HTTPS diretamente, sem credenciais e sem intermediários. A busca requer que a loja permita a leitura pelo navegador e informe os dados do produto. Preços em outras moedas não preenchem o valor em reais. Confira o preço antes de salvar e use os campos manuais quando a loja não liberar a leitura.
 
 No calendário, escolha **Matteo** na Área para que o compromisso também apareça em **Minhas áreas → Saúde → Matteo**. A seção usa o mesmo compromisso do calendário. Para mover um compromisso já cadastrado, edite a área dele. Os campos de prontuário continuam fora desse fluxo.
+
+### Atualização em revisão
+
+A revisão de interface está na branch `atualizacao-life-planner`. A referência local `backup/life-planner-2026-12-10` aponta para a versão anterior às alterações. Esta revisão usa os mesmos IDs, coleções, credenciais públicas, manifesto, formato de backup e armazenamento do navegador. Não requer migração de banco.
+
+- **Agenda:** no celular, cada coluna da semana cresce de forma independente. A prévia exibe os detalhes em uma linha e o dia abre no calendário. Nas listas de compromissos, use **Ver descrição** para expandir o texto completo.
+- **Finanças:** a visão mensal separa receitas previstas de valores em aberto de meses anteriores. Receitas, despesas, cartões, dívidas e metas têm seções próprias. A recorrência exige de 2 a 60 lançamentos e mostra as primeiras datas. Para ativar uma série em um lançamento avulso existente, use **Criar os lançamentos futuros ao salvar**. Séries já identificadas e datas equivalentes existentes são protegidas contra a regeneração.
+- **Wishlist:** o seletor mostra a lista ativa ou todas as listas. O total soma os preços informados dos itens visíveis. O menu de cada cartão agrupa as ações. Uma foto rejeitada pela loja recebe uma mensagem no cartão.
+- **Aguardando retorno e Matteo:** retornos de oportunidades abrem a ficha profissional original. As listas do Matteo podem ser filtradas e os totais distinguem orçamento informado e pagamento registrado no financeiro.
+
+Os testes usam registros sintéticos. A restauração de um backup é ensaiada em um perfil novo, com comparação de IDs. A publicação em produção e a validação nos aparelhos físicos permanecem etapas separadas. A sincronização com Google Agenda exige um fluxo OAuth integralmente verificado. Para retomar a integração, confirme no Google Cloud que a Calendar API está habilitada, que a origem HTTPS do GitHub Pages está autorizada no cliente web e que a conta está na lista de teste enquanto o consentimento estiver em modo Teste. O login atual do Supabase não concede esse acesso. Prontuários e anexos privados continuam fora desta revisão.

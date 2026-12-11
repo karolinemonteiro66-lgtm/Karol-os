@@ -34,24 +34,30 @@ function renderWishlist() {
   const renameTarget = listSelector.value;
   listSelector.innerHTML = options;
   if (lists.some(list=>list.id===renameTarget)) listSelector.value = renameTarget;
-  $('wishCount').textContent = products.length + ' desejo(s)';
-  $('wishFilters').innerHTML = [{id:allWishes,name:'Todas'},...lists].map(list=>`<button type="button"
-    class="${selectedWishList===list.id?'':'alt'}" data-wish-list-filter="${esc(list.id)}" aria-pressed="${selectedWishList===list.id}">${esc(list.name)}</button>`).join('');
+  $('wishFilters').innerHTML = '<option value="">Todas as listas</option>' + options;
+  $('wishFilters').value = selectedWishList;
+  const visible = products.filter(product=>!selectedWishList || wishListId(product)===selectedWishList);
+  const priced = visible.filter(product=>amountInCents(product.price) > 0 || /^0+(?:[.,]0{1,2})?$/.test(String(product.price ?? '')));
+  const total = priced.reduce((sum,product)=>sum+amountInCents(product.price),0);
+  const missing = visible.length - priced.length;
+  $('wishCount').textContent = visible.length + (visible.length === 1 ? ' item' : ' itens');
+  $('wishTotal').textContent = (selectedWishList ? 'Total da lista' : 'Total de todas as listas') + ' · ' + money(total);
+  $('wishMissingPrices').textContent = missing ? missing + (missing === 1 ? ' item sem preço' : ' itens sem preço') : '';
   const names = new Map(lists.map(list=>[list.id,list.name]));
-  $('wishItems').innerHTML = products.filter(product=>!selectedWishList || wishListId(product)===selectedWishList)
+  $('wishItems').innerHTML = visible
     .sort((a,b)=>Number(b.fav)-Number(a.fav)).map(product=>{
       const image = publicProductUrl(product.image);
       const url = safeStoreUrl(product.url);
-      return `<div class="wishcard">${image?`<img class="wish-photo" src="${esc(image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}
+      return `<div class="wishcard">${image?`<img class="wish-photo" hidden src="${esc(image)}" alt="" referrerpolicy="no-referrer"><small class="wish-photo-status muted" hidden>Foto indisponível</small>`:''}
         <div class="wishheart">${product.fav?'♥':'♡'}</div><strong>${esc(product.name)}</strong>
         <small>${esc(names.get(wishListId(product)) || 'Outros')}</small>
         <div class="wishprice">${product.price ? money(amountInCents(product.price)) : 'Preço não informado'}</div>
-        <div class="rowbtn">${url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" class="linkbtn">Abrir loja ↗</a>`:''}
-        ${workspaceButton('Planejar compra','wishPlan',product.id)}${workspaceButton('Criar meta','wishGoal',product.id)}
+        <div class="wish-card-actions">${url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" class="linkbtn">Abrir loja ↗</a>`:''}
+        <details class="wish-actions"><summary aria-label="Opções de ${esc(product.name)}" title="Opções">⋯</summary><div class="wish-action-menu">${workspaceButton('Planejar compra','wishPlan',product.id)}${workspaceButton('Criar meta','wishGoal',product.id)}
         ${workspaceButton('Registrar despesa','wishPaid',product.id)}${workspaceButton('Vincular ao Matteo','wishBaby',product.id)}
         <button class="alt" data-wish-action="edit" data-id="${esc(product.id)}">Editar</button>
         <button class="alt" data-wish-action="fav" data-id="${esc(product.id)}">${product.fav?'♥ Favorito':'♡ Favoritar'}</button>
-        <button class="alt" data-wish-action="delete" data-id="${esc(product.id)}" aria-label="Excluir desejo">×</button></div></div>`;
+        <button class="alt" data-wish-action="delete" data-id="${esc(product.id)}" aria-label="Excluir desejo">Excluir</button></div></details></div></div>`;
     }).join('') || '<p class="muted">Nenhum produto nesta lista.</p>';
 }
 
@@ -88,7 +94,7 @@ function parseProductDetails(html, url) {
   const image = [product?.image].flat().map(item=>typeof item==='string'?item:item?.url || item?.contentUrl).find(Boolean);
   return {
     name:String(product?.name || meta('og:title') || '').trim().slice(0,140),
-    image:publicProductUrl(image || meta('og:image:secure_url') || meta('og:image'),url),
+    image:publicProductUrl(image || meta('og:image:secure_url') || meta('og:image') || meta('twitter:image'),url),
     price:currency?.toUpperCase()==='BRL' && /^\d{1,9}(?:[.,]\d{1,2})?$/.test(value) ? value.replace(',','.') : ''
   };
 }
@@ -180,14 +186,20 @@ function initWishlist() {
     clearWishEditor();
     save();
   };
-  $('wishFilters').onclick = event=>{
-    const button = event.target.closest('[data-wish-list-filter]');
-    if (button) {
-      selectedWishList = button.dataset.wishListFilter;
-      $('wishCategory').value = selectedWishList || wishLists()[0].id;
-      renderWishlist();
-    }
+  $('wishFilters').onchange = event=>{
+    selectedWishList = event.target.value;
+    $('wishCategory').value = selectedWishList || wishLists()[0].id;
+    renderWishlist();
   };
+  const photoState = event => {
+    const photo = event.target;
+    if (!photo.matches('.wish-photo')) return;
+    const loaded = event.type === 'load';
+    photo.hidden = !loaded;
+    photo.nextElementSibling.hidden = loaded;
+  };
+  $('wishItems').addEventListener('load', photoState, true);
+  $('wishItems').addEventListener('error', photoState, true);
   $('wishItems').onclick = event=>{
     const button = event.target.closest('[data-wish-action]');
     if (!button) return;

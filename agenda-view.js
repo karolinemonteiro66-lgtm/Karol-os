@@ -31,3 +31,27 @@ function calendarItem(event) {
   if (!event.workspaceId) return item(event, 'events');
   return `<div class="item"><div class="content"><strong>${esc(event.name)}</strong><span>${esc(event.date)} ${esc(event.time || '')} · ${esc(areaLabel(event.area))}</span></div><button class="alt" type="button" data-record-open="${esc(event.workspaceId)}">Abrir</button></div>`;
 }
+
+const compactWeek = matchMedia('(max-width: 750px)');
+
+function renderWeek(events) {
+  const start = monday(anchor);
+  const end = new Date(start);
+  end.setDate(start.getDate()+6);
+  $('weekTitle').textContent = `Minha semana · ${fmt(start)} – ${fmt(end)}`;
+  const days = ['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map((name,index)=>{
+    const day = new Date(start);
+    day.setDate(start.getDate()+index);
+    const date = iso(day);
+    const appointments = events.filter(event=>event.date===date);
+    const tasks = data.tasks.filter(task=>task.date===date && !task.done);
+    return `<div data-weekday="${date}" role="button" tabindex="0" class="day ${date===today()?'today':''}">
+      <b>${name} ${fmt(day)}</b>${appointments.map(event=>`<div class="event">${event.important?'★ ':''}${esc(event.time || '')} ${esc(event.name)}
+      ${event.description?`<small class="event-detail">${esc(event.description)}</small>`:''}</div>`).join('')}
+      ${tasks.map(task=>`<div class="event">☐ ${esc(task.name)}</div>`).join('')}</div>`;
+  });
+  $('week').innerHTML = compactWeek.matches ? [0,1].map(column=>
+    `<div class="week-column">${days.filter((_,index)=>index%2===column).join('')}</div>`).join('') : days.join('');
+}
+
+compactWeek.addEventListener('change',()=>renderWeek(homeAppointments().week));

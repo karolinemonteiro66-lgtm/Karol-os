@@ -36,7 +36,7 @@ function money(cents) {
 }
 
 function financeTotals(records, month, monthEnd) {
-  const totals = { received: 0, paid: 0, expectedIncome: 0, expectedExpense: 0, balance: 0, pending: 0, overdue: 0 };
+  const totals = { received: 0, paid: 0, expectedIncome: 0, expectedExpense: 0, balance: 0, pending: 0, overdue: 0, priorIncome: 0, priorExpense: 0 };
   for (const record of records.filter(record => record.status !== 'Cancelada')) {
     const value = amountInCents(record.amount);
     const income = record.direction === 'Receita';
@@ -46,6 +46,7 @@ function financeTotals(records, month, monthEnd) {
     if (!confirmed && record.date?.startsWith(month)) totals[income ? 'expectedIncome' : 'expectedExpense'] += value;
     if (!confirmed && record.date && record.date <= monthEnd) {
       totals.pending += income ? value : -value;
+      if (record.date.slice(0,7) < month) totals[income ? 'priorIncome' : 'priorExpense'] += value;
       if (!income && record.date < today()) totals.overdue += value;
     }
   }
