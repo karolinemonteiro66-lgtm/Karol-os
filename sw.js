@@ -1,6 +1,7 @@
 // Altere a revisão em toda publicação que modificar arquivos do aplicativo.
 const prefix = `karol-os:${self.registration.scope}:`;
-const cacheName = prefix + '4.1.8';
+const revision = '4.1.9';
+const cacheName = prefix + revision;
 const scope = new URL(self.registration.scope);
 const shell = new URL('index.html', scope).href;
 const assets = [
@@ -9,9 +10,18 @@ const assets = [
 ].map(path => new URL(path, scope).href);
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(cacheName).then(cache =>
-    cache.addAll(assets.map(url => new Request(url, { cache: 'reload' })))
-  ).then(() => self.skipWaiting()));
+  event.waitUntil((async () => {
+    const responses = await Promise.all(assets.map(async asset => {
+      const url = new URL(asset);
+      url.searchParams.set('lp-version', revision);
+      const response = await fetch(url, { cache: 'no-store' });
+      if (!response.ok) throw new Error('Arquivo da atualização indisponível: ' + url.pathname);
+      return response;
+    }));
+    const cache = await caches.open(cacheName);
+    await Promise.all(assets.map((asset,index) => cache.put(asset,responses[index])));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', event => {

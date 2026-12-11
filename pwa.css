@@ -171,3 +171,11 @@ button:disabled {
 .wishgrid > .muted { grid-column:1 / -1; }
 #financeRepeatPreview { grid-column:1 / -1; margin:0; }
 .week-column { display:grid; gap:8px; min-width:0; }
+
+.week-column { align-content:start; }
+.finance-more { grid-column:1 / -1; }
+.finance-more > summary { cursor:pointer; color:#075c48; padding:8px 0; }
+.finance-extra-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:12px; margin-top:8px; }
+.finance-extra-fields > label { min-width:0; }
+#workspaceFields label[hidden], #financeRepeatPreview[hidden] { display:none; }
+.finance-quick { margin-bottom:16px; }

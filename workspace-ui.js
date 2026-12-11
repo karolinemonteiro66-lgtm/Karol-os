@@ -154,10 +154,15 @@ async function openWorkspace(type, existing, seed = {}) {
     fields = fields.map(input=>input.key === 'category' ? {...input, choices:input.choices.filter(choice =>
       !['Publicação','Relatório','Tráfego pago'].includes(choice) || choice===current.category)} : input);
   }
-  $('workspaceFields').innerHTML = fields.map(input => workspaceInput(input,current[input.key])).join('');
+  const renderFields = inputs => inputs.map(input=>workspaceInput(input,current[input.key])).join('');
   if (type === 'finance') {
+    const primary = ['name','amount','date','purchaseDate','status','realized'];
+    $('workspaceFields').innerHTML = renderFields(fields.filter(input=>primary.includes(input.key))) +
+      `<details class="finance-more"><summary>Mais opções</summary><div class="finance-extra-fields">${renderFields(fields.filter(input=>!primary.includes(input.key)))}</div></details>`;
     $('workspaceFields').insertAdjacentHTML('beforeend','<p id="financeRepeatPreview" class="muted" aria-live="polite" hidden></p>');
     updateFinanceFields();
+  } else {
+    $('workspaceFields').innerHTML = renderFields(fields);
   }
   $('workspaceDialog').showModal();
 }
@@ -415,7 +420,10 @@ function financePanel() {
     ['Despesas previstas','expectedExpense'],['Despesas pagas','paid'],['Receitas em aberto de meses anteriores','priorIncome'],['Despesas em aberto de meses anteriores','priorExpense'],
     ['Despesas atrasadas','overdue'],['Saldo projetado','projected']
   ];
-  return nav + `<h3>Visão geral do mês</h3>${monthPicker}
+  return nav + `<div class="rowbtn finance-quick">
+    <button type="button" data-finance-add="Receita">Nova receita</button>
+    <button type="button" class="alt" data-finance-add="Despesa">Nova despesa</button></div>
+    <h3>Visão geral do mês</h3>${monthPicker}
     <div class="miniStats">${indicators.map(([label,key]) => `<span class="pill">${label} · ${esc(money(totals[key]))}</span>`).join('')}</div>
     <p class="muted">Gastos do mês por tipo, incluindo compras no cartão nas respectivas faturas</p>
     <div class="miniStats">${[...expenseBreakdown].map(([label,value])=>`<span class="pill">${esc(label)} · ${money(value)}</span>`).join('')}</div>
@@ -559,6 +567,8 @@ async function workspaceClick(event) {
     if (source) openWorkspace(source.type,source);
     return;
   }
+  const quickEntry = event.target.closest('[data-finance-add]');
+  if (quickEntry) return openWorkspace('finance',null,{direction:quickEntry.dataset.financeAdd});
   const section = event.target.closest('[data-finance-section]');
   if (section) {
     financeSection = section.dataset.financeSection;

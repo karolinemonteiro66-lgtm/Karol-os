@@ -7,6 +7,9 @@ async function fillWorkspace(page, selector, fields) {
   const form = page.locator('#workspaceForm');
   for (const [key,value] of Object.entries(fields)) {
     const control = form.locator(`[name="${key}"]`);
+    if (await control.locator('xpath=ancestor::details[not(@open)]').count()) {
+      await form.locator('details.finance-more > summary').click();
+    }
     if (typeof value === 'boolean') await control.setChecked(value);
     else if (await control.evaluate(node=>node.tagName) === 'SELECT') await control.selectOption(value);
     else await control.fill(value);
@@ -41,6 +44,18 @@ async function fillWorkspace(page, selector, fields) {
     assert.match(await page.locator('#week').textContent(),/Descrição da reunião/);
     assert.equal(await page.locator('#week .week-column').count(),2);
     assert.deepEqual(await page.locator('#week .week-column').evaluateAll(columns=>columns.map(column=>column.children.length)),[4,3]);
+    await page.evaluate(()=>{
+      const tuesday = parse(iso(monday(anchor)));
+      tuesday.setDate(tuesday.getDate()+1);
+      data.events.push({id:'tall-day',name:'Compromisso extenso '.repeat(20),date:iso(tuesday)});
+      render();
+    });
+    const spacing = await page.locator('#week .week-column').first().evaluate(column=>{
+      const [first, second] = column.children;
+      return second.getBoundingClientRect().top - first.getBoundingClientRect().bottom;
+    });
+    assert.equal(spacing,8);
+    await page.evaluate(()=>{data.events=data.events.filter(row=>row.id!=='tall-day');render();});
     assert.doesNotMatch(await page.locator('#priorities').textContent(),/Nesta semana/);
     assert.match(await page.locator('#priorities').textContent(),/Destaque futuro/);
     assert.match(await page.locator('#upcoming').textContent(),/Futuro normal/);
@@ -84,6 +99,14 @@ async function fillWorkspace(page, selector, fields) {
     const financeTab = page.locator('#tabs [data-tab="tarefas"] + [data-tab="financas"]');
     await financeTab.click();
     assert.equal(await financeTab.getAttribute('aria-current'),'page');
+    for (const [direction,title] of [['Receita','Receita'],['Despesa','Despesa']]) {
+      await page.locator(`[data-finance-add="${direction}"]`).click();
+      assert.equal(await page.locator('#workspaceEditTitle').textContent(),title);
+      assert.equal(await page.locator('#workspace-category').isVisible(),false);
+      assert.equal(await page.locator('#workspace-realized').isVisible(),false);
+      assert.equal(await page.locator('#workspace-cardId').count(),direction==='Receita' ? 0 : 1);
+      await page.locator('#workspaceDialog').getByRole('button',{name:'Cancelar'}).click();
+    }
     assert.equal(await page.locator('#workspaceFinance').isVisible(),true);
     await page.locator('[data-finance-section="expenses"]').click();
     await fillWorkspace(page,'#workspaceFinance [data-type="finance"][data-workspace-action="create"]',{
