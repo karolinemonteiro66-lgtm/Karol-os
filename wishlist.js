@@ -22,6 +22,55 @@ function wishListId(product) {
 
 let selectedWishList = allWishes;
 let editingWish;
+let wishThumbnail = '';
+let wishPhotoBlob;
+let wishPhotoSequence = 0;
+const validWishThumbnail = value=>typeof value==='string' && value.length<=48000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(value);
+
+function updateWishPhotoPreview() {
+  const preview = $('wishPhotoPreview');
+  preview.hidden = !validWishThumbnail(wishThumbnail);
+  if (preview.hidden) preview.removeAttribute('src');
+  else preview.src = wishThumbnail;
+}
+
+async function prepareWishPhoto(blob) {
+  if (!blob?.type.startsWith('image/') || blob.size>20*1024*1024) {
+    $('wishLookupStatus').textContent = 'Escolha uma imagem de até 20 MB.';
+    return;
+  }
+  wishPhotoBlob = blob;
+  const version = ++wishPhotoSequence;
+  const source = URL.createObjectURL(blob);
+  try {
+    const image = new Image();
+    image.src = source;
+    await image.decode();
+    if (version!==wishPhotoSequence) return;
+    const crop = $('wishPhotoCrop').checked;
+    const width = crop ? Math.min(image.width,image.height) : image.width;
+    const height = crop ? width : image.height;
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    for (const size of [480,360,280,200,140]) {
+      const scale = Math.min(1,size/Math.max(width,height));
+      canvas.width = Math.max(1,Math.round(width*scale));
+      canvas.height = Math.max(1,Math.round(height*scale));
+      context.fillStyle = '#fff';
+      context.fillRect(0,0,canvas.width,canvas.height);
+      context.drawImage(image,(image.width-width)/2,(image.height-height)/2,width,height,0,0,canvas.width,canvas.height);
+      const thumbnail = canvas.toDataURL('image/jpeg',.72);
+      if (!validWishThumbnail(thumbnail)) continue;
+      wishThumbnail = thumbnail;
+      updateWishPhotoPreview();
+      $('wishLookupStatus').textContent = 'Foto preparada. Salve o produto para guardar a imagem.';
+      return;
+    }
+    throw new Error();
+  } catch {
+    if (version===wishPhotoSequence) $('wishLookupStatus').textContent = 'Não foi possível preparar esta imagem. Tente uma captura de tela em JPEG ou PNG.';
+  } finally { URL.revokeObjectURL(source); }
+}
 
 function renderWishlist() {
   const lists = wishLists();
@@ -46,11 +95,14 @@ function renderWishlist() {
   const names = new Map(lists.map(list=>[list.id,list.name]));
   $('wishItems').innerHTML = visible
     .sort((a,b)=>Number(b.fav)-Number(a.fav)).map(product=>{
-      const image = publicProductUrl(product.image);
+      const image = validWishThumbnail(product.thumbnail) ? product.thumbnail : publicProductUrl(product.image);
       const url = safeStoreUrl(product.url);
-      return `<div class="wishcard">${image?`<img class="wish-photo" hidden src="${esc(image)}" alt="" referrerpolicy="no-referrer"><small class="wish-photo-status muted" hidden>Foto indisponível</small>`:''}
+      return `<div class="wishcard">${image?`<img class="wish-photo" hidden src="${esc(image)}" alt="" referrerpolicy="no-referrer"><small class="wish-photo-status muted" hidden>Foto indisponível <button type="button" class="alt" data-wish-action="photo" data-id="${esc(product.id)}">Adicionar foto</button></small>`:
+        `<button type="button" class="alt wish-empty-photo" data-wish-action="photo" data-id="${esc(product.id)}">Adicionar foto</button>`}
         <div class="wishheart">${product.fav?'♥':'♡'}</div><strong>${esc(product.name)}</strong>
         <small>${esc(names.get(wishListId(product)) || 'Outros')}</small>
+        ${url?`<small>${esc(new URL(url).hostname.replace(/^www\./,''))}</small>`:''}
+        <label class="checkline"><input type="checkbox" data-wish-bought="${esc(product.id)}" ${product.bought?'checked':''}> Comprado</label>
         <div class="wishprice">${product.price ? money(amountInCents(product.price)) : 'Preço não informado'}</div>
         <div class="wish-card-actions">${url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" class="linkbtn">Abrir loja ↗</a>`:''}
         <details class="wish-actions"><summary aria-label="Opções de ${esc(product.name)}" title="Opções">⋯</summary><div class="wish-action-menu">${workspaceButton('Planejar compra','wishPlan',product.id)}${workspaceButton('Criar meta','wishGoal',product.id)}
@@ -110,7 +162,7 @@ async function lookupWishProduct() {
   const controller = new AbortController();
   const timer = setTimeout(()=>controller.abort(),8000);
   try {
-    const response = await fetch(url,{mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',
+    const response = await fetch(url,{mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',redirect:'follow',
       signal:controller.signal});
     if (!response.ok || !response.headers.get('content-type')?.includes('text/html')) throw new Error();
     const reader = response.body.getReader();
@@ -126,7 +178,7 @@ async function lookupWishProduct() {
       }
     } finally { await reader.cancel(); }
     if (publicProductUrl(input.value.trim())!==url) { status.textContent = ''; return; }
-    const details = parseProductDetails(html,url);
+    const details = parseProductDetails(html,publicProductUrl(response.url) || url);
     const matched = [['wishName',details.name],['wishPrice',details.price],['wishImage',details.image]];
     for (const [id,value] of matched) {
       if (!$(id).value && value) $(id).value = value;
@@ -164,6 +216,28 @@ function initWishlist() {
     if (updateWishList($('wishListToRename').value,$('wishRenamedListName').value)) $('wishRenamedListName').value = '';
   };
   $('wishLookup').onclick = lookupWishProduct;
+  $('wishUrl').addEventListener('paste',()=>{
+    setTimeout(()=>{
+      if (!$('wishLookup').disabled && publicProductUrl($('wishUrl').value.trim()) && !$('wishName').value) lookupWishProduct();
+    },0);
+  });
+  $('wishFile').onchange = event=>{ if (event.target.files[0]) prepareWishPhoto(event.target.files[0]); };
+  $('wishPhotoCrop').onchange = ()=>{ if (wishPhotoBlob) prepareWishPhoto(wishPhotoBlob); };
+  $('wishPhotoDrop').onpaste = event=>{
+    const file = [...(event.clipboardData?.files || [])].find(item=>item.type.startsWith('image/'));
+    if (file) { event.preventDefault(); prepareWishPhoto(file); }
+  };
+  $('wishPhotoRemove').onclick = ()=>{
+    wishPhotoSequence++;
+    wishThumbnail = '';
+    wishPhotoBlob = undefined;
+    $('wishFile').value = $('wishImage').value = '';
+    updateWishPhotoPreview();
+  };
+  $('wishItems').onchange = event=>{
+    const product = wishProducts().find(row=>row.id===event.target.dataset.wishBought);
+    if (product) { product.bought = event.target.checked; save(); }
+  };
   $('wishCancelEdit').onclick = clearWishEditor;
   $('wishForm').onsubmit = event=>{
     event.preventDefault();
@@ -178,7 +252,13 @@ function initWishlist() {
     const listId = $('wishCategory').value;
     const current = editingWish && wishProducts().find(product=>product.id===editingWish);
     if (editingWish && !current) { clearWishEditor(); return; }
-    const values = {name,url,image,listId,category:wishLists().find(list=>list.id===listId)?.name || 'Outros',
+    const existingBytes = wishProducts().filter(item=>item.id!==current?.id && validWishThumbnail(item.thumbnail))
+      .reduce((sum,item)=>sum+item.thumbnail.length,0);
+    if (wishThumbnail && wishThumbnail!==current?.thumbnail && existingBytes+wishThumbnail.length>600000) {
+      $('wishLookupStatus').textContent = 'O espaço para fotos locais está cheio. Remova uma foto ou use um link direto.';
+      return;
+    }
+    const values = {name,url,image,thumbnail:wishThumbnail || null,listId,category:wishLists().find(list=>list.id===listId)?.name || 'Outros',
       price:$('wishPrice').value,fav:$('wishFav').checked};
     if (current) Object.assign(current,values);
     else data.wishes.push({id:uid(),...values});
@@ -205,8 +285,13 @@ function initWishlist() {
     if (!button) return;
     const product = wishProducts().find(record=>record.id===button.dataset.id);
     if (!product) return;
-    if (button.dataset.wishAction==='edit') {
+    if (['edit','photo'].includes(button.dataset.wishAction)) {
       editingWish = product.id;
+      wishPhotoSequence++;
+      wishPhotoBlob = undefined;
+      $('wishFile').value = '';
+      wishThumbnail = validWishThumbnail(product.thumbnail) ? product.thumbnail : '';
+      updateWishPhotoPreview();
       for (const [field,key] of [['Name','name'],['Url','url'],['Price','price'],['Image','image']]) {
         $('wish'+field).value = product[key] || '';
       }
@@ -214,7 +299,7 @@ function initWishlist() {
       $('wishCategory').value = wishListId(product);
       $('wishFormTitle').textContent = 'Editar produto';
       $('wishCancelEdit').hidden = false;
-      $('wishName').focus();
+      $(button.dataset.wishAction==='photo'?'wishFile':'wishName').focus();
       return;
     }
     if (button.dataset.wishAction==='fav') product.fav = !product.fav;
@@ -229,6 +314,10 @@ function initWishlist() {
 
 function clearWishEditor() {
   editingWish = undefined;
+  wishPhotoSequence++;
+  wishPhotoBlob = undefined;
+  wishThumbnail = '';
+  updateWishPhotoPreview();
   $('wishForm').reset();
   $('wishCategory').value = selectedWishList || wishLists()[0].id;
   $('wishLookupStatus').textContent = '';

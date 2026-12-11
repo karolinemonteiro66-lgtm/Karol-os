@@ -7,7 +7,7 @@ const path = require('node:path');
 
 async function startFixture(enableCloud = true) {
   const assets = new Set(['index.html','manifest.json','app.js','cloud.js','sync-model.js','pwa.js',
-    'pwa.css','sw.js','workspace-model.js','finance-view.js','workspace-ui.js','agenda-view.js','wishlist.js','vendor/supabase.js','icons/karol-180.png','icons/karol-192.png','icons/karol-512.png']);
+    'pwa.css','sw.js','workspace-model.js','finance-view.js','workspace-ui.js','agenda-view.js','wishlist.js','planner-navigation.js','vendor/supabase.js','icons/karol-180.png','icons/karol-192.png','icons/karol-512.png']);
   const media = { '.html':'text/html', '.js':'text/javascript', '.json':'application/json',
     '.css':'text/css', '.png':'image/png' };
   let origin;
@@ -56,6 +56,8 @@ module.exports = {startFixture};
 
 if (require.main === module) (async () => {
   const db = await database();
+  await db.exec(await fs.readFile(path.join(__dirname,'../supabase/03_workspace.sql'),'utf8'));
+  await db.query('insert into public.karol_workspace_members values ($1)',[a]);
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox'] });
   const { server, origin, url } = await startFixture();
   const errors = [];
@@ -91,6 +93,10 @@ if (require.main === module) (async () => {
           'select collection,record_id,payload,revision,change_id from public.karol_records where user_id=$1 and change_id>$2 order by change_id limit $3',
           [queried,after,size])));
         return send(result.rows);
+      }
+      if (url.pathname==='/rest/v1/rpc/karol_workspace_enabled') {
+        const result = await serial(()=>role(db,id,db=>db.query('select public.karol_workspace_enabled() as enabled')));
+        return send(result.rows[0].enabled);
       }
       if (url.pathname==='/rest/v1/rpc/karol_apply') {
         const {p_user,p_operation,p_collection,p_record,p_revision,p_base,p_next,p_restore} = request.postDataJSON();
@@ -187,6 +193,23 @@ if (require.main === module) (async () => {
 
     await focus(other.page);
     await wait(other.page,()=>data.tasks.length===0);
+    await one.page.evaluate(()=>{
+      data.workspace.push({id:'quick-finance-test',type:'finance',name:'Conta entre aparelhos',
+        direction:'Despesa',status:'Prevista',amount:'25.00',date:today()});
+      data.wishes.push({id:'photobetween',name:'Foto entre aparelhos',price:'10',
+        thumbnail:document.createElement('canvas').toDataURL('image/jpeg',.6)});
+      save();
+    });
+    await saved(one.page,'Sincronizado');
+    await focus(two.page);
+    await wait(two.page,()=>wishProducts().some(row=>row.id==='photobetween' && validWishThumbnail(row.thumbnail)));
+    await two.page.locator('[data-tab="financas"]').click();
+    await two.page.getByRole('checkbox',{name:'Marcar como paga: Conta entre aparelhos'}).click();
+    await saved(two.page,'Sincronizado');
+    await focus(one.page);
+    await wait(one.page,()=>workspaceRecords('finance').some(row=>row.id==='quick-finance-test' && row.status==='Realizada'));
+    await focus(other.page);
+    assert.equal(await other.page.evaluate(()=>data.wishes.some(row=>row.id==='photobetween') || data.workspace.some(row=>row.id==='quick-finance-test')),false);
     assert.deepEqual(errors,[]);
     console.log('PASS: dois navegadores e uma conta isolada com SDK real e PostgreSQL, migração local, merge por campo, edição/criação independente, reenvio e revisão seletiva de edição/exclusão.');
   } finally {

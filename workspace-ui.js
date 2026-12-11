@@ -38,7 +38,7 @@ const workspaceTypes = {
     listField('cadence','Recorrência',['Única','Mensal','Semanal','Anual','Parcelada']),field('occurrences','Número de lançamentos (até 60)','number'),
     priority, notes, ...reminderFields ] },
   card: { title:'Cartões', name:'Apelido do cartão', fields:[
-    field('closingDay','Dia de fechamento','number'),field('dueDay','Dia de vencimento','number'),notes ] },
+    field('closingDay','Dia de fechamento','number'),field('dueDay','Dia de vencimento','number'),...cash(['limit','Limite informado']),notes ] },
   cardPayment: { title:'Pagamento da fatura', name:'Descrição', fields:[
     ...cash(['amount','Valor pago']),...dates(['realized','Data do pagamento']),notes ] },
   debt: { title:'Financiamentos e dívidas', name:'Descrição da dívida', fields:[
@@ -84,6 +84,9 @@ let workspaceEditor;
 let workspaceFilter = {};
 let financeMonth = '';
 let financeSection = 'overview';
+let financeStatus = '';
+let financeOrder = 'date';
+let financeUndo = null;
 let babySection = '';
 let workspaceComparison = new Set();
 let workspaceHidden = new Set();
@@ -249,6 +252,10 @@ function saveWorkspace(event) {
     record.realized = '';
   }
   if (type === 'finance' && (!record.date || amountInCents(record.amount) <= 0)) return alert('Informe uma data e um valor positivo.');
+  if (type==='finance' && current?.partialPayments?.length && (record.cardId || record.status==='Cancelada' ||
+      amountInCents(record.amount)<current.partialPayments.reduce((sum,part)=>sum+amountInCents(part.amount),0))) {
+    return alert('Este lançamento tem baixas parciais. Preserve o valor já realizado e a forma de pagamento.');
+  }
   if (type === 'finance' && record.status === 'Realizada' && (!record.realized || record.realized > today())) return alert('Informe a data em que o valor foi efetivamente realizado.');
   record.updated = new Date().toISOString();
   const merged = current && existing ? mergeValues(existing, record, current) : {local:record};
@@ -263,6 +270,8 @@ function saveWorkspace(event) {
   const related = record.source && data.workspace.find(row => row.type === type && row.source === record.source && row.id !== record.id);
   if (related) return alert('Já existe um registro vinculado a este item.');
   const next = merged.local;
+  if (type==='finance' && next.quickSettlement && (next.status!=='Realizada' ||
+      next.realized!==next.quickSettlement.day || next.amount!==next.quickSettlement.amount)) delete next.quickSettlement;
   const count = Math.min(60, Math.max(1,Math.trunc(Number(record.occurrences) || 1)));
   const total = amountInCents(record.amount);
   if (installment && total < count) return alert('O número de parcelas excede o valor disponível em centavos.');
@@ -336,8 +345,10 @@ function workspaceEntry(record) {
     ['Editar','edit'],[record.archived ? 'Reativar' : 'Arquivar','archive'],
     ...(['company','card'].includes(record.type) ? [] : [['Excluir','delete']])
   ];
-  if (spec.history) controls.push(['Registrar atualização','history']);
+  if (spec.history) controls.push([record.type==='goal'?'Registrar contribuição':record.type==='debt'?'Registrar parcela paga':'Registrar atualização','history']);
   if (record.type === 'staff') controls.push(['Copiar resumo','copy']);
+  if (record.type==='finance' && record.status==='Prevista' && !record.cardId && !record.archived)
+    controls.push(['Registrar valor parcial','financePartial']);
   if (record.type === 'opportunity') controls.push([workspaceComparison.has(record.id) ? 'Remover da comparação' : 'Comparar','compare']);
   if (record.type === 'baby' && ['Enxoval','Quarto','Chá de bebê'].includes(record.category)) controls.push(['Vincular ao financeiro','toFinance']);
   const link = safeStoreUrl(record.url);
@@ -347,6 +358,9 @@ function workspaceEntry(record) {
       .map(input => `<p><strong>${esc(input.label)}</strong> · ${esc(input.key === 'area' ? areaLabel(record[input.key]) : record[input.key])}</p>`).join('')}
     ${link ? `<p><a href="${esc(link)}" target="_blank" rel="noreferrer noopener">Abrir referência</a></p>` : ''}
     ${record.updated || history.length ? `<p class="muted">Última atualização · ${esc((history.at(-1)?.date || record.updated || '').slice(0,10))}</p>` : ''}
+    ${financeRecordProgress(record)}
+    ${record.partialPayments?.length ? `<ul>${record.partialPayments.map(part=>
+      `<li>Baixa parcial · ${esc(fmt(parse(part.date)))} · ${money(amountInCents(part.amount))}</li>`).join('')}</ul>` : ''}
     ${history.length ? `<ul>${history.map(entry => `<li>${esc(entry.date || '')} ${esc(entry.category)} · ${esc(entry.name)}
       ${entry.amount ? esc(money(amountInCents(entry.amount))) : ''} ${esc(entry.notes || '')}
       ${workspaceButton('Editar','edit',entry.id)} ${workspaceButton('Excluir','delete',entry.id)}</li>`).join('')}</ul>` : ''}
@@ -384,6 +398,113 @@ function companyDirectory() {
   ];
 }
 
+function financeRecordProgress(record) {
+  if (record.type!=='goal' && record.type!=='debt') return '';
+  const goal = record.type==='goal';
+  const entries = workspaceRecords('history').filter(row=>row.parent===record.id && !row.archived);
+  const target = goal ? amountInCents(record.amount) : Number(record.totalInstallments || 0);
+  const current = goal
+    ? amountInCents(record.initial)+entries.filter(row=>row.category==='Contribuição').reduce((total,row)=>total+amountInCents(row.amount),0)
+    : Number(record.paidInstallments || 0)+entries.filter(row=>row.category==='Pagamento').length;
+  if (target<=0) return '';
+  const percent = Math.round(current/target*100);
+  const format = value=>goal ? money(value) : value;
+  return `<div class="finance-progress"><span>${format(current)} de ${format(target)} · ${percent}%</span>
+    <progress aria-label="Progresso de ${esc(record.name)}" max="${target}" value="${Math.min(current,target)}"></progress>
+    <small>${format(Math.max(0,target-current))} ${goal?'para atingir a meta':'parcelas restantes'}</small></div>`;
+}
+
+function financeCardOverview(cards,invoices,month) {
+  return `<div class="finance-card-grid">${cards.filter(card=>!card.archived).map(card=>{
+    const limit = amountInCents(card.limit);
+    const open = invoices.filter(invoice=>invoice.cardId===card.id)
+      .reduce((sum,invoice)=>sum+Math.max(0,invoice.total-invoice.paid),0);
+    const selected = invoices.filter(invoice=>invoice.cardId===card.id && invoice.date.startsWith(month))
+      .reduce((sum,invoice)=>sum+Math.max(0,invoice.total-invoice.paid),0);
+    return `<article><strong>${esc(card.name)}</strong><p>Fatura em aberto no mês · ${money(selected)}</p>
+      <small>Fecha dia ${esc(card.closingDay)} · Vence dia ${esc(card.dueDay)}</small>
+      ${limit?`<div class="finance-progress"><span>Limite informado · ${money(limit)}</span>
+      <progress aria-label="Limite comprometido pelos lançamentos do app" max="${limit}" value="${Math.min(open,limit)}"></progress>
+      <small>Em aberto no app · ${money(open)} · Diferença estimada · ${money(limit-open)}</small></div>`:''}</article>`;
+  }).join('')}</div>`;
+}
+
+function financeBalanceLine(title, values) {
+  if (values.length<2) return '';
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const points = values.map((value,index)=>`${10+300*index/(values.length-1)},${105-85*(value-min)/Math.max(1,max-min)}`).join(' ');
+  return `<section class="finance-line"><h4>${title}</h4>
+    <svg viewBox="0 0 320 120" role="img" aria-label="Saldo de ${money(values[0])} a ${money(values.at(-1))}">
+      <polyline points="${points}" fill="none" stroke="#075c48" stroke-width="3"/></svg>
+    <small>Menor saldo · ${money(min)} · Maior saldo · ${money(max)}</small></section>`;
+}
+
+function financeBars(title, values) {
+  const max = Math.max(1,...values.map(([,value])=>value));
+  return `<section class="finance-bars"><h4>${title}</h4>${values.filter(([,value])=>value>0)
+    .map(([label,value])=>`<div><span>${esc(label)}</span><meter min="0" max="${max}" value="${value}" aria-label="${esc(label)}"></meter>
+    <strong>${money(value)}</strong></div>`).join('') || '<p class="muted">Sem valores no mês.</p>'}</section>`;
+}
+
+function financeCheck(row) {
+  if (!row.id || row.cardId || row.archived || !['Prevista','Realizada'].includes(row.status)) return '';
+  const checked = row.status==='Realizada';
+  const action = checked ? 'Desfazer baixa' : row.direction==='Receita'?'Marcar como recebida':'Marcar como paga';
+  return `<label class="finance-check-target"><input class="finance-check" type="checkbox" data-finance-check="${esc(row.id)}" aria-label="${action}: ${esc(row.name)}"
+    ${checked?'checked':''} ${checked&&!row.quickSettlement?'disabled':''}></label>`;
+}
+
+function financeTransactions(rows,income) {
+  const order = {date:(a,b)=>(a.date||'').localeCompare(b.date||''),value:(a,b)=>amountInCents(b.amount)-amountInCents(a.amount),
+    category:(a,b)=>(a.category||'').localeCompare(b.category||'','pt-BR')};
+  const day = today();
+  const nextWeek = parse(day);
+  nextWeek.setDate(nextWeek.getDate()+7);
+  const selected = rows.filter(row=>Boolean(row.archived)===workspaceHidden.has('finance') && (
+    !financeStatus || financeStatus===row.status || row.status==='Prevista' && row.date &&
+    (financeStatus==='late' && row.date<day || financeStatus==='soon' && row.date>=day && row.date<=iso(nextWeek))
+  )).sort(order[financeOrder]);
+  return `<h3>${income?'Receitas':'Despesas'}</h3><div class="rowbtn">
+    ${workspaceButton(income?'Nova receita':'Nova despesa','create','','finance')}
+    ${workspaceButton(workspaceHidden.has('finance')?'Ver ativos':'Ver arquivados','showArchive','','finance')}</div>
+    <div class="finance-filters">
+    <label>Situação<select id="financeStatus">${[['','Todas'],['Prevista','Pendentes'],['Realizada',income?'Recebidas':'Pagas'],
+      ['late','Atrasadas'],['soon','Próximas do vencimento']].map(([key,label])=>`<option value="${key}" ${financeStatus===key?'selected':''}>${label}</option>`).join('')}</select></label>
+    <label>Ordenar por<select id="financeOrder">${[['date','Data'],['value','Valor'],['category','Categoria']]
+      .map(([key,label])=>`<option value="${key}" ${financeOrder===key?'selected':''}>${label}</option>`).join('')}</select></label></div>
+    <div class="finance-agenda"><ul>${selected.map(row=>`<li>${financeCheck(row)}
+      <div class="finance-row-name">${workspaceEntry(row)}</div><strong>${money(amountInCents(row.amount))}</strong></li>`).join('')}</ul>
+      ${selected.length?'':'<p class="muted">Nenhum lançamento neste filtro.</p>'}</div>`;
+}
+
+async function settleFinance(id, checked, expectedToken) {
+  if (location.origin === 'https://karolinemonteiro66-lgtm.github.io' &&
+      (!sync || sync.user !== cloudUser?.id || !await checkWorkspaceAccess(sync.user))) { renderWorkspace(); return; }
+  const row = workspaceRecords('finance').find(record=>record.id===id);
+  if (!row || row.archived || row.cardId || amountInCents(row.amount)<=0) return renderWorkspace();
+  if (checked && row.status==='Prevista') {
+    row.quickSettlement = { id:uid(), previous:row.realized || '', day:today(), amount:row.amount };
+    row.realized = row.quickSettlement.day;
+    row.status = 'Realizada';
+    financeUndo = { id, token:row.quickSettlement.id };
+  } else if (!checked && row.status==='Realizada' && row.quickSettlement &&
+      (!expectedToken || row.quickSettlement.id===expectedToken) &&
+      row.realized===row.quickSettlement.day && row.amount===row.quickSettlement.amount) {
+    row.status = 'Prevista';
+    row.realized = row.quickSettlement.previous;
+    delete row.quickSettlement;
+    financeUndo = null;
+  } else return renderWorkspace();
+  row.updated = new Date().toISOString();
+  save();
+  if (!storageFailed) {
+    $('financeFeedback').hidden = false;
+    $('financeFeedbackText').textContent = checked ? (row.direction==='Receita'?'Receita recebida.':'Despesa paga.') : 'Baixa desfeita.';
+    $('financeUndo').hidden = !financeUndo;
+  }
+}
+
 function financePanel() {
   const month = financeMonth || today().slice(0,7);
   const ledger = workspaceRecords('finance');
@@ -392,32 +513,43 @@ function financePanel() {
   const cashEntries = financeCashEntries(ledger,invoices);
   const rows = ledger.filter(record => record.date?.startsWith(month) || record.realized?.startsWith(month) ||
     record.purchaseDate?.startsWith(month) && !record.series);
-  const monthPicker = `<label>Mês de referência<input id="workspaceFinanceMonth" type="month" value="${esc(month)}"></label>`;
+  const monthPicker = `<div class="finance-month">
+    <button type="button" class="alt" data-finance-month="-1" aria-label="Mês anterior">←</button>
+    <label>Mês de referência<input id="workspaceFinanceMonth" type="month" value="${esc(month)}"></label>
+    <button type="button" class="alt" data-finance-month="1" aria-label="Próximo mês">→</button>
+    <button type="button" class="alt" data-finance-month="today">Hoje</button></div>`;
   const nav = `<nav class="rowbtn finance-nav" aria-label="Seções de finanças">${[
     ['overview','Visão geral'],['income','Receitas'],['expenses','Despesas'],['cards','Cartões'],['debts','Dívidas'],['goals','Metas']
   ].map(([key,label]) => `<button type="button" class="${key===financeSection?'':'alt'}" data-finance-section="${key}" aria-pressed="${key===financeSection}">${label}</button>`).join('')}</nav>`;
   if (financeSection === 'income' || financeSection === 'expenses') {
     const income = financeSection === 'income';
-    return nav + monthPicker + workspacePanel('finance',{
-      title:income ? 'Receitas' : 'Despesas', addLabel:income ? 'Nova receita' : 'Nova despesa',
-      rows:rows.filter(row=>income ? row.direction==='Receita' : row.direction!=='Receita')
-    });
+    return nav + monthPicker + financeTransactions(rows.filter(row=>income ? row.direction==='Receita' : row.direction!=='Receita'),income);
   }
-  if (financeSection === 'cards') return nav + monthPicker + renderFinanceInvoices(invoices,cards,month) + workspacePanel('card');
+  if (financeSection === 'cards') return nav + monthPicker + financeCardOverview(cards,invoices,month) + renderFinanceInvoices(invoices,cards,month) + workspacePanel('card');
   if (financeSection === 'debts') return nav + workspacePanel('debt');
   if (financeSection === 'goals') return nav + workspacePanel('goal');
   const totals = financeTotals(cashEntries,month,endOfFinanceMonth(month));
+  const overdueIncome = cashEntries.filter(row=>row.direction==='Receita' && row.status==='Prevista' &&
+    row.date && row.date<today() && row.date<=endOfFinanceMonth(month)).reduce((sum,row)=>sum+amountInCents(row.amount),0);
   const daily = financeDailyRows(cashEntries,month);
   const pending = cashEntries.filter(row=>row.status==='Prevista' && row.date?.startsWith(month))
     .sort((a,b)=>a.date.localeCompare(b.date));
+  const expenseCategories = new Map();
   const expenseBreakdown = new Map([['Fixo',0],['Variável',0],['Sem classificação',0]]);
   for (const row of ledger) {
     const date = row.cardId ? row.date : row.realized || row.date;
     if (row.direction === 'Despesa' && row.status !== 'Cancelada' && date?.startsWith(month)) {
       const nature = row.nature || 'Sem classificação';
       expenseBreakdown.set(nature,(expenseBreakdown.get(nature) || 0)+amountInCents(row.amount));
+      const category = row.category || 'Sem categoria';
+      expenseCategories.set(category,(expenseCategories.get(category) || 0)+amountInCents(row.amount));
     }
   }
+  const projection = [1,2,3].map(offset=>{
+    const target = datePlusMonths(month+'-01',offset).slice(0,7);
+    const label = parse(target+'-01').toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+    return [label,financeTotals(cashEntries,target,endOfFinanceMonth(target)).projected];
+  });
   const figure = (label,value) => `<div><span>${label}</span><strong>${money(value)}</strong></div>`;
   return nav + `<div class="rowbtn finance-quick">
     <button type="button" data-finance-add="Receita">Nova receita</button>
@@ -425,14 +557,18 @@ function financePanel() {
     <h3>Visão geral do mês</h3>${monthPicker}
     <div class="finance-snapshot">
       <div class="finance-balance">
-        ${figure('Saldo registrado até o fim do mês',totals.balance)}
-        ${figure('Saldo projetado com valores em aberto',totals.projected)}
+        ${figure('Saldo projetado no fim do mês',totals.projected)}
+        ${figure('Saldo registrado',totals.balance)}
+        ${figure('Saldo inicial',daily.opening)}
       </div>
       <section><h4>Entradas</h4>${figure('Recebido',totals.received)}${figure('A receber no mês',totals.expectedIncome)}</section>
       <section><h4>Saídas</h4>${figure('Pago',totals.paid)}${figure('A pagar no mês',totals.expectedExpense)}</section>
     </div>
+    ${totals.overdue || overdueIncome ? `<div class="finance-alert">
+      ${totals.overdue ? figure('Despesas em atraso',totals.overdue) : ''}
+      ${overdueIncome ? figure('Receitas em atraso',overdueIncome) : ''}</div>` : ''}
     <section class="finance-agenda"><h3>A receber e a pagar neste mês</h3>
-    ${pending.length ? `<ul>${pending.map(row=>`<li><div><strong>${esc(row.name || 'Fatura de cartão')}</strong>
+    ${pending.length ? `<ul>${pending.map(row=>`<li>${financeCheck(row)}<div class="finance-row-name"><strong>${esc(row.name || 'Fatura de cartão')}</strong>
       <small>${esc(fmt(parse(row.date)))} · ${row.direction==='Receita'?'A receber':row.date<today()?'Em atraso':'A pagar'}</small></div>
       <div class="finance-due-value"><strong>${money(amountInCents(row.amount))}</strong>
       ${row.id ? workspaceButton('Abrir','edit',row.id) : '<button type="button" class="alt" data-finance-section="cards">Ver cartões</button>'}</div></li>`).join('')}</ul>` :
@@ -441,13 +577,15 @@ function financePanel() {
       <div class="finance-detail">${figure('A receber',totals.priorIncome)}${figure('A pagar',totals.priorExpense)}</div>
     </details>
     <details class="finance-fold"><summary>Movimento por dia</summary>${renderFinanceDaily(daily)}</details>
-    <details class="finance-fold"><summary>Gastos por tipo</summary><div class="finance-detail">
-      ${[...expenseBreakdown].map(([label,value])=>figure(label,value)).join('')}</div></details>
-    <details class="finance-fold"><summary>Projeção dos próximos meses</summary><div class="finance-detail">${[1,2,3].map(offset=>{
-      const target = datePlusMonths(month + '-01',offset).slice(0,7);
-      const label = parse(target+'-01').toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
-      return figure(esc(label),financeTotals(cashEntries,target,endOfFinanceMonth(target)).projected);
-    }).join('')}</div></details>
+    <details class="finance-fold"><summary>Análise do mês</summary>
+      ${financeBars('Gastos por tipo',[...expenseBreakdown])}
+      ${financeBars('Gastos por categoria',[...expenseCategories])}
+      ${financeBars('Recebido e pago',[['Recebido',totals.received],['Pago',totals.paid]])}
+      ${financeBalanceLine('Evolução do saldo registrado',[daily.opening,...daily.days.map(day=>day.balance)])}
+    </details>
+    <details class="finance-fold"><summary>Projeção dos próximos meses</summary>
+      ${financeBalanceLine('Saldo projetado',[totals.projected,...projection.map(([,value])=>value)])}
+      <div class="finance-detail">${projection.map(([label,value])=>figure(esc(label),value)).join('')}</div></details>
     <div class="rowbtn">${workspaceButton('Exportar financeiro','exportFinance')}</div>`;
 }
 
@@ -578,6 +716,13 @@ async function workspaceClick(event) {
     if (source) openWorkspace(source.type,source);
     return;
   }
+  const navigation = event.target.closest('[data-finance-month]')?.dataset.financeMonth;
+  if (navigation) {
+    const month = financeMonth || today().slice(0,7);
+    financeMonth = navigation==='today' ? today().slice(0,7) : datePlusMonths(month+'-01',Number(navigation)).slice(0,7);
+    return renderWorkspace();
+  }
+  if (event.target.closest('#financeUndo') && financeUndo) return settleFinance(financeUndo.id,false,financeUndo.token);
   const quickEntry = event.target.closest('[data-finance-add]');
   if (quickEntry) return openWorkspace('finance',null,{direction:quickEntry.dataset.financeAdd});
   const section = event.target.closest('[data-finance-section]');
@@ -598,6 +743,14 @@ async function workspaceClick(event) {
     if (type === 'baby' && babySection) seed.category = babySection;
     return openWorkspace(type,null,seed);
   }
+  if (action==='financePartial' && record) {
+    $('financePartialForm').dataset.id = record.id;
+    $('financePartialDate').value = today();
+    $('financePartialAmount').value = '';
+    $('financePartialError').textContent = '';
+    $('financePartialDialog').showModal();
+    return;
+  }
   if (action === 'edit' && record) return openWorkspace(record.type || 'company',record);
   if (action === 'archive' && record) {
     const archived = !record.archived;
@@ -606,6 +759,7 @@ async function workspaceClick(event) {
     return save();
   }
   if (action === 'delete' && record) {
+    if (record.partialPayments?.length) return alert('Este lançamento tem baixas registradas. Arquive para manter o histórico.');
     if (data.workspace.some(row=>row.parent===id || row.source===id)) return alert('Este registro tem histórico ou lançamentos vinculados. Arquive para preservá-los.');
     if (confirm('Excluir este registro?')) { data.workspace = data.workspace.filter(row=>row.id!==id); save(); }
   }
@@ -617,7 +771,11 @@ async function workspaceClick(event) {
     workspaceComparison.has(id) ? workspaceComparison.delete(id) : workspaceComparison.add(id);
     renderWorkspace();
   }
-  if (action === 'history') return openWorkspace('history',null,{parent:id,date:today()});
+  if (action === 'history') return openWorkspace('history',null,{
+    parent:id,date:today(),
+    ...(record?.type==='goal'?{category:'Contribuição',name:'Contribuição'}:
+      record?.type==='debt'?{category:'Pagamento',name:'Parcela paga',amount:record.installment || ''}:{})
+  });
   if (action === 'preferences') return openWorkspace('preferences',workspaceRecords('preferences')[0],professionalDefaults);
   if (action === 'workspaceSettings') return openWorkspace('workspaceSettings',workspaceRecords('workspaceSettings')[0]);
   if (action === 'babySettings') return openWorkspace('babySettings',workspaceRecords('babySettings')[0]);
@@ -663,6 +821,25 @@ async function workspaceClick(event) {
 }
 
 document.addEventListener('click',workspaceClick);
+document.getElementById('financePartialCancel').onclick = ()=>$('financePartialDialog').close();
+document.getElementById('financePartialForm').onsubmit = async event=>{
+  event.preventDefault();
+  if (location.origin==='https://karolinemonteiro66-lgtm.github.io' &&
+      (!sync || sync.user!==cloudUser?.id || !await checkWorkspaceAccess(sync.user))) return;
+  const row = workspaceRecords('finance').find(item=>item.id===event.target.dataset.id);
+  const date = $('financePartialDate').value;
+  const amount = amountInCents($('financePartialAmount').value);
+  if (!row || row.archived || row.cardId || row.status!=='Prevista' || !date || date>today() ||
+      amount<1 || amount>=remainingFinanceAmount(row)) {
+    $('financePartialError').textContent = 'Informe uma data até hoje e um valor menor que o saldo em aberto. Para baixar o restante, use o checkbox.';
+    return;
+  }
+  row.partialPayments = [...(row.partialPayments || []),{id:uid(),date,amount:(amount/100).toFixed(2)}];
+  row.updated = new Date().toISOString();
+  save();
+  if (!storageFailed) $('financePartialDialog').close();
+};
+
 async function importOpportunities(input) {
   const file = input.files[0];
   if (!file) return;
@@ -712,6 +889,12 @@ document.addEventListener('change',event => {
   if (node.closest('#workspaceFields') && workspaceEditor?.type==='finance') updateFinanceFields();
   if (node.id === 'workspaceOpportunityImport') { importOpportunities(node); return; }
   if (node.id === 'workspaceBabyList') { babySection = node.value; renderWorkspace(); }
+  if (node.dataset.financeCheck) return settleFinance(node.dataset.financeCheck,node.checked);
+  if (node.id==='financeStatus' || node.id==='financeOrder') {
+    if (node.id==='financeStatus') financeStatus = node.value;
+    else financeOrder = node.value;
+    return renderWorkspace();
+  }
   if (node.id === 'workspaceFinanceMonth') { financeMonth = node.value; renderWorkspace(); }
   if (node.dataset.wsFilter) {
     const filters = workspaceFilter[node.dataset.type] ||= {};

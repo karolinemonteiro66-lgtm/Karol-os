@@ -1,3 +1,8 @@
+function remainingFinanceAmount(row) {
+  return Math.max(0,amountInCents(row.amount)-(row.partialPayments || [])
+    .reduce((sum,part)=>sum+amountInCents(part.amount),0));
+}
+
 function endOfFinanceMonth(month) {
   const date = parse(datePlusMonths(month + '-01',1));
   date.setDate(0);
@@ -27,7 +32,13 @@ function financeInvoices(ledger, payments) {
 }
 
 function financeCashEntries(ledger, invoices) {
-  const entries = ledger.filter(row=>!row.cardId);
+  const entries = ledger.filter(row=>!row.cardId).flatMap(row=>{
+    if (row.status==='Cancelada') return [row];
+    const parts = row.partialPayments || [];
+    const payments = parts.map(part=>({...row,realized:part.date,status:'Realizada',amount:part.amount}));
+    const remaining = remainingFinanceAmount(row);
+    return remaining>0 ? [...payments,{...row,amount:(remaining/100).toFixed(2)}] : payments;
+  });
   for (const invoice of invoices) {
     for (const payment of invoice.payments) {
       entries.push({...payment,direction:'Despesa',status:'Realizada'});
