@@ -21,6 +21,7 @@ function wishListId(product) {
 }
 
 let selectedWishList = allWishes;
+let onlyWishFavorites = false;
 let editingWish;
 let wishThumbnail = '';
 let wishPhotoBlob;
@@ -85,12 +86,16 @@ function renderWishlist() {
   if (lists.some(list=>list.id===renameTarget)) listSelector.value = renameTarget;
   $('wishFilters').innerHTML = '<option value="">Todas as listas</option>' + options;
   $('wishFilters').value = selectedWishList;
-  const visible = products.filter(product=>!selectedWishList || wishListId(product)===selectedWishList);
+  $('wishFavorites').setAttribute('aria-pressed', String(onlyWishFavorites));
+  $('wishFavorites').classList.toggle('alt', !onlyWishFavorites);
+  $('wishFavorites').textContent = onlyWishFavorites ? '♥ Favoritos' : '♡ Favoritos';
+  const visible = products.filter(product=>(!selectedWishList || wishListId(product)===selectedWishList) &&
+    (!onlyWishFavorites || product.fav));
   const priced = visible.filter(product=>amountInCents(product.price) > 0 || /^0+(?:[.,]0{1,2})?$/.test(String(product.price ?? '')));
   const total = priced.reduce((sum,product)=>sum+amountInCents(product.price),0);
   const missing = visible.length - priced.length;
   $('wishCount').textContent = visible.length + (visible.length === 1 ? ' item' : ' itens');
-  $('wishTotal').textContent = (selectedWishList ? 'Total da lista' : 'Total de todas as listas') + ' · ' + money(total);
+  $('wishTotal').textContent = (onlyWishFavorites ? 'Total dos favoritos' : selectedWishList ? 'Total da lista' : 'Total de todas as listas') + ' · ' + money(total);
   $('wishMissingPrices').textContent = missing ? missing + (missing === 1 ? ' item sem preço' : ' itens sem preço') : '';
   const names = new Map(lists.map(list=>[list.id,list.name]));
   $('wishItems').innerHTML = visible
@@ -110,7 +115,8 @@ function renderWishlist() {
         <button class="alt" data-wish-action="edit" data-id="${esc(product.id)}">Editar</button>
         <button class="alt" data-wish-action="fav" data-id="${esc(product.id)}">${product.fav?'♥ Favorito':'♡ Favoritar'}</button>
         <button class="alt" data-wish-action="delete" data-id="${esc(product.id)}" aria-label="Excluir desejo">Excluir</button></div></details></div></div>`;
-    }).join('') || '<p class="muted">Nenhum produto nesta lista.</p>';
+    }).join('') || (onlyWishFavorites ? '<p class="muted">Nenhum favorito nesta seleção.</p>' :
+      '<p class="muted">Nenhum produto nesta lista.</p>');
 }
 
 function publicProductUrl(value, base) {
@@ -265,6 +271,10 @@ function initWishlist() {
     selectedWishList = listId;
     clearWishEditor();
     save();
+  };
+  $('wishFavorites').onclick = ()=>{
+    onlyWishFavorites = !onlyWishFavorites;
+    renderWishlist();
   };
   $('wishFilters').onchange = event=>{
     selectedWishList = event.target.value;

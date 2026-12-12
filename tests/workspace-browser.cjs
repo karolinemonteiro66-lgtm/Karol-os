@@ -293,6 +293,18 @@ async function fillWorkspace(page, selector, fields) {
     assert.match(await page.locator('#wishItems').textContent(),/Lista renomeada/);
     assert.match(await page.locator('#wishTotal').textContent(),/29,90/);
     assert.equal(await page.locator('#wishCount').textContent(),'1 item');
+    await page.locator('#wishFavorites').click();
+    assert.match(await page.locator('#wishTotal').textContent(),/Total dos favoritos.*0,00/);
+    await page.locator('#wishFavorites').click();
+    await page.locator('#wishItems .wish-actions summary').click();
+    await page.locator('#wishItems [data-wish-action="fav"]').click();
+    await page.locator('#wishFavorites').click();
+    assert.match(await page.locator('#wishTotal').textContent(),/Total dos favoritos.*29,90/);
+    await page.locator('#wishFilters').selectOption('list:Casa');
+    assert.match(await page.locator('#wishTotal').textContent(),/Total dos favoritos.*0,00/);
+    await page.locator('#wishFilters').selectOption(listId);
+    await page.locator('#wishFavorites').click();
+
     await page.locator('#wishItems .wish-photo-status').waitFor();
     const menu = page.locator('#wishItems details');
     assert.equal(await menu.getByRole('button',{name:'Planejar compra'}).count(),0);
