@@ -307,7 +307,7 @@ async function fillWorkspace(page, selector, fields) {
     assert.equal(await page.locator('#wishItems .wishcard').first().getByRole('button',{name:'Adicionar foto'}).isVisible(),true);
     await targetWish.locator('summary').click();
     const favorite = targetWish.locator('[data-wish-action="fav"]');
-    await favorite.scrollIntoViewIfNeeded();
+    await favorite.evaluate(node=>node.scrollIntoView({block:'center'}));
     const beforeFavorite = await page.evaluate(()=>scrollY);
     const originalButton = await favorite.elementHandle();
     await favorite.click();
@@ -315,6 +315,19 @@ async function fillWorkspace(page, selector, fields) {
     assert.equal(await page.evaluate(()=>scrollY),beforeFavorite);
     assert.match(await page.locator('#wishItems .wishcard').first().textContent(),/Item anterior/);
     assert.equal(await targetWish.locator('details').evaluate(menu=>menu.open),true);
+    await targetWish.locator('[data-wish-priority]').selectOption('1');
+    const earlierWish = page.locator('#wishItems .wishcard').filter({hasText:'Item anterior'});
+    await earlierWish.locator('summary').click();
+    await earlierWish.locator('[data-wish-priority]').selectOption('2');
+    await page.locator('#wishFavorites').click();
+    assert.match(await page.locator('#wishTotal').textContent(),/39,90/);
+    await page.locator('#wishPriorityFilter').selectOption('1');
+    assert.equal(await page.locator('#wishCount').textContent(),'1 item');
+    assert.match(await page.locator('#wishAverage').textContent(),/29,90/);
+    await page.locator('#wishPriorityFilter').selectOption('2');
+    assert.match(await page.locator('#wishTotal').textContent(),/10,00/);
+    await page.locator('#wishPriorityFilter').selectOption('');
+    await page.locator('#wishFavorites').click();
     await page.evaluate(()=>{
       data.wishes=data.wishes.filter(row=>row.id!=='wish-scroll-test');
       renderWishlist();

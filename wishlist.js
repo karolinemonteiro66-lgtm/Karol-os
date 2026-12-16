@@ -90,13 +90,18 @@ function renderWishlist() {
   $('wishFavorites').setAttribute('aria-pressed', String(onlyWishFavorites));
   $('wishFavorites').classList.toggle('alt', !onlyWishFavorites);
   $('wishFavorites').textContent = onlyWishFavorites ? '♥ Favoritos' : '♡ Favoritos';
+  $('wishPriorityFilterLabel').hidden = !onlyWishFavorites;
+  const priority = $('wishPriorityFilter').value;
   const visible = products.filter(product=>(!selectedWishList || wishListId(product)===selectedWishList) &&
-    (!onlyWishFavorites || product.fav));
+    (!onlyWishFavorites || product.fav && (!priority ||
+      (product.favoritePriority || 'unassigned') === priority)));
   const priced = visible.filter(product=>amountInCents(product.price) > 0 || /^0+(?:[.,]0{1,2})?$/.test(String(product.price ?? '')));
   const total = priced.reduce((sum,product)=>sum+amountInCents(product.price),0);
   const missing = visible.length - priced.length;
   $('wishCount').textContent = visible.length + (visible.length === 1 ? ' item' : ' itens');
   $('wishTotal').textContent = (onlyWishFavorites ? 'Total dos favoritos' : selectedWishList ? 'Total da lista' : 'Total de todas as listas') + ' · ' + money(total);
+  $('wishAverage').textContent = onlyWishFavorites && priced.length
+    ? 'Média por item com preço · ' + money(Math.round(total / priced.length)) : '';
   $('wishMissingPrices').textContent = missing ? missing + (missing === 1 ? ' item sem preço' : ' itens sem preço') : '';
   const names = new Map(lists.map(list=>[list.id,list.name]));
   const cards = visible.map(product=>{
@@ -116,6 +121,8 @@ function renderWishlist() {
         <details class="wish-actions" data-wish-menu="${esc(product.id)}"><summary aria-label="Opções de ${esc(product.name)}" title="Opções">⋯</summary><div class="wish-action-menu">${workspaceButton('Planejar compra','wishPlan',product.id)}${workspaceButton('Criar meta','wishGoal',product.id)}
         ${workspaceButton('Registrar despesa','wishPaid',product.id)}${workspaceButton('Vincular ao Matteo','wishBaby',product.id)}
         <button class="alt" data-wish-action="edit" data-id="${esc(product.id)}">Editar</button>
+        <label>Prioridade<select data-wish-priority="${esc(product.id)}"><option value="">Sem prioridade</option>
+        <option value="1">Favoritos 1</option><option value="2">Favoritos 2</option></select></label>
         <button class="alt" data-wish-action="fav" data-id="${esc(product.id)}"></button>
         <button class="alt" data-wish-action="delete" data-id="${esc(product.id)}" aria-label="Excluir desejo">Excluir</button></div></details></div></div>`;
     }).join('') || (onlyWishFavorites ? '<p class="muted">Nenhum favorito nesta seleção.</p>' :
@@ -136,6 +143,9 @@ function renderWishlist() {
     const label = favorite ? '♥ Favorito' : '♡ Favoritar';
     if (button.textContent !== label) button.textContent = label;
     if (heart.textContent !== label[0]) heart.textContent = label[0];
+    const select = button.closest('.wishcard').querySelector('[data-wish-priority]');
+    const priority = favorite ? visible[index].favoritePriority || '' : '';
+    if (select.value !== priority) select.value = priority;
   });
 }
 
@@ -260,7 +270,16 @@ function initWishlist() {
     $('wishFile').value = $('wishImage').value = '';
     updateWishPhotoPreview();
   };
+  $('wishPriorityFilter').onchange = renderWishlist;
   $('wishItems').onchange = event=>{
+    if (event.target.matches('[data-wish-priority]')) {
+      const product = wishProducts().find(row=>row.id===event.target.dataset.wishPriority);
+      if (!product) return;
+      product.favoritePriority = event.target.value;
+      if (product.favoritePriority) product.fav = true;
+      save();
+      return;
+    }
     const product = wishProducts().find(row=>row.id===event.target.dataset.wishBought);
     if (product) { product.bought = event.target.checked; save(); }
   };
@@ -286,7 +305,7 @@ function initWishlist() {
     }
     const values = {name,url,image,thumbnail:wishThumbnail || null,listId,category:wishLists().find(list=>list.id===listId)?.name || 'Outros',
       price:$('wishPrice').value,fav:$('wishFav').checked};
-    if (current) Object.assign(current,values);
+    if (current) Object.assign(current,values,values.fav ? {} : {favoritePriority:''});
     else data.wishes.push({id:uid(),...values});
     selectedWishList = listId;
     clearWishEditor();
@@ -333,7 +352,10 @@ function initWishlist() {
       $(button.dataset.wishAction==='photo'?'wishFile':'wishName').focus();
       return;
     }
-    if (button.dataset.wishAction==='fav') product.fav = !product.fav;
+    if (button.dataset.wishAction==='fav') {
+      product.fav = !product.fav;
+      if (!product.fav) product.favoritePriority = '';
+    }
     if (button.dataset.wishAction==='delete') {
       if (data.workspace.some(row=>row.source==='wish:'+product.id)) { alert('Este produto tem registros vinculados.'); return; }
       if (!confirm('Remover da Wishlist?')) return;
