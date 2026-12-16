@@ -107,17 +107,20 @@ function renderWishlist() {
   const cards = visible.map(product=>{
       const image = validWishThumbnail(product.thumbnail) ? product.thumbnail : publicProductUrl(product.image);
       const url = safeStoreUrl(product.url);
+      const name = esc(product.name);
+      const link = url ? `href="${esc(url)}" target="_blank" rel="noopener noreferrer"` : '';
+      const photo = image ? `<img class="wish-photo"${url?'':' hidden'} src="${esc(image)}" alt="" referrerpolicy="no-referrer">` : '';
       return `<div class="wishcard"><div class="wish-photo-frame">
-        ${image?`<img class="wish-photo" hidden src="${esc(image)}" alt="" referrerpolicy="no-referrer">`:''}
+        ${url && photo ? `<a class="wish-photo-link" ${link} aria-label="Abrir ${name} na loja" hidden>${photo}</a>` : photo}
         <div class="wish-photo-status"><small class="muted" hidden>Foto indisponível</small>
         <button type="button" class="alt" data-wish-action="photo" data-id="${esc(product.id)}">Adicionar foto</button></div>
         </div>
-        <div class="wishheart"></div><strong>${esc(product.name)}</strong>
+        <div class="wishheart"></div><strong>${url ? `<a class="wish-product-link" ${link}>${name}</a>` : name}</strong>
         <small>${esc(names.get(wishListId(product)) || 'Outros')}</small>
         ${url?`<small>${esc(new URL(url).hostname.replace(/^www\./,''))}</small>`:''}
         <label class="checkline"><input type="checkbox" data-wish-bought="${esc(product.id)}" ${product.bought?'checked':''}> Comprado</label>
         <div class="wishprice">${product.price ? money(amountInCents(product.price)) : 'Preço não informado'}</div>
-        <div class="wish-card-actions">${url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" class="linkbtn">Abrir loja ↗</a>`:''}
+        <div class="wish-card-actions">${url?`<a ${link} class="linkbtn">Abrir loja ↗</a>`:''}
         <details class="wish-actions" data-wish-menu="${esc(product.id)}"><summary aria-label="Opções de ${esc(product.name)}" title="Opções">⋯</summary><div class="wish-action-menu">${workspaceButton('Planejar compra','wishPlan',product.id)}${workspaceButton('Criar meta','wishGoal',product.id)}
         ${workspaceButton('Registrar despesa','wishPaid',product.id)}${workspaceButton('Vincular ao Matteo','wishBaby',product.id)}
         <button class="alt" data-wish-action="edit" data-id="${esc(product.id)}">Editar</button>
@@ -324,9 +327,11 @@ function initWishlist() {
     const photo = event.target;
     if (!photo.matches('.wish-photo')) return;
     const loaded = event.type === 'load';
-    photo.hidden = !loaded;
-    photo.nextElementSibling.hidden = loaded;
-    photo.nextElementSibling.querySelector('small').hidden = loaded;
+    const photoLink = photo.closest('.wish-photo-link');
+    (photoLink || photo).hidden = !loaded;
+    const fallback = photo.closest('.wish-photo-frame').querySelector('.wish-photo-status');
+    fallback.hidden = loaded;
+    fallback.querySelector('small').hidden = loaded;
   };
   $('wishItems').addEventListener('load', photoState, true);
   $('wishItems').addEventListener('error', photoState, true);

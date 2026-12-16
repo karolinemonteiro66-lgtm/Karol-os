@@ -254,3 +254,7 @@ button:disabled {
 .finance-month-picker:focus-within { outline:2px solid #075c48; }
 .finance-invoice-row { border-bottom:1px solid #e4ebe5; padding-bottom:10px; }
 .finance-invoice-check { display:flex; align-items:center; gap:8px; min-height:44px; }
+
+.wish-photo-link:not([hidden]) { position:absolute; inset:0; display:block; }
+.wish-photo-link > .wish-photo { height:100%; }
+.wish-product-link { color:inherit; text-decoration:underline; text-underline-offset:2px; }

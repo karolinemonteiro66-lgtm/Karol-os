@@ -301,6 +301,7 @@ async function fillWorkspace(page, selector, fields) {
     assert.match(await page.locator('#wishTotal').textContent(),/Total dos favoritos.*0,00/);
     await page.locator('#wishFavorites').click();
     const targetWish = page.locator('#wishItems .wishcard').filter({hasText:'Produto de teste'});
+    assert.equal(await targetWish.getByRole('link',{name:'Produto de teste',exact:true}).getAttribute('href'),'https://loja.example.com/produto');
     const frames = await page.locator('#wishItems .wish-photo-frame').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().height));
     assert.equal(frames.length,2);
     assert.ok(frames[0]>0 && frames[0]===frames[1]);
