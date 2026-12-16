@@ -107,7 +107,7 @@ function renderWishlist() {
         <div class="wish-photo-status"><small class="muted" hidden>Foto indisponível</small>
         <button type="button" class="alt" data-wish-action="photo" data-id="${esc(product.id)}">Adicionar foto</button></div>
         </div>
-        <div class="wishheart">${product.fav?'♥':'♡'}</div><strong>${esc(product.name)}</strong>
+        <div class="wishheart"></div><strong>${esc(product.name)}</strong>
         <small>${esc(names.get(wishListId(product)) || 'Outros')}</small>
         ${url?`<small>${esc(new URL(url).hostname.replace(/^www\./,''))}</small>`:''}
         <label class="checkline"><input type="checkbox" data-wish-bought="${esc(product.id)}" ${product.bought?'checked':''}> Comprado</label>
@@ -116,18 +116,27 @@ function renderWishlist() {
         <details class="wish-actions" data-wish-menu="${esc(product.id)}"><summary aria-label="Opções de ${esc(product.name)}" title="Opções">⋯</summary><div class="wish-action-menu">${workspaceButton('Planejar compra','wishPlan',product.id)}${workspaceButton('Criar meta','wishGoal',product.id)}
         ${workspaceButton('Registrar despesa','wishPaid',product.id)}${workspaceButton('Vincular ao Matteo','wishBaby',product.id)}
         <button class="alt" data-wish-action="edit" data-id="${esc(product.id)}">Editar</button>
-        <button class="alt" data-wish-action="fav" data-id="${esc(product.id)}">${product.fav?'♥ Favorito':'♡ Favoritar'}</button>
+        <button class="alt" data-wish-action="fav" data-id="${esc(product.id)}"></button>
         <button class="alt" data-wish-action="delete" data-id="${esc(product.id)}" aria-label="Excluir desejo">Excluir</button></div></details></div></div>`;
     }).join('') || (onlyWishFavorites ? '<p class="muted">Nenhum favorito nesta seleção.</p>' :
       '<p class="muted">Nenhum produto nesta lista.</p>');
-  if (cards === renderedWishCards) return;
   const container = $('wishItems');
-  const openMenus = new Set([...container.querySelectorAll('details[open]')].map(menu=>menu.dataset.wishMenu));
-  container.innerHTML = cards;
-  for (const menu of container.querySelectorAll('details')) {
-    menu.open = openMenus.has(menu.dataset.wishMenu);
+  if (cards !== renderedWishCards) {
+    const openMenus = new Set([...container.querySelectorAll('details[open]')].map(menu=>menu.dataset.wishMenu));
+    container.innerHTML = cards;
+    for (const menu of container.querySelectorAll('details')) {
+      menu.open = openMenus.has(menu.dataset.wishMenu);
+    }
+    renderedWishCards = cards;
   }
-  renderedWishCards = cards;
+  const favoriteButtons = container.querySelectorAll('[data-wish-action="fav"]');
+  favoriteButtons.forEach((button,index)=>{
+    const favorite = Boolean(visible[index].fav);
+    const heart = button.closest('.wishcard').querySelector('.wishheart');
+    const label = favorite ? '♥ Favorito' : '♡ Favoritar';
+    if (button.textContent !== label) button.textContent = label;
+    if (heart.textContent !== label[0]) heart.textContent = label[0];
+  });
 }
 
 function publicProductUrl(value, base) {

@@ -309,7 +309,9 @@ async function fillWorkspace(page, selector, fields) {
     const favorite = targetWish.locator('[data-wish-action="fav"]');
     await favorite.scrollIntoViewIfNeeded();
     const beforeFavorite = await page.evaluate(()=>scrollY);
+    const originalButton = await favorite.elementHandle();
     await favorite.click();
+    assert.equal(await originalButton.evaluate(node=>node.isConnected),true);
     assert.equal(await page.evaluate(()=>scrollY),beforeFavorite);
     assert.match(await page.locator('#wishItems .wishcard').first().textContent(),/Item anterior/);
     assert.equal(await targetWish.locator('details').evaluate(menu=>menu.open),true);
