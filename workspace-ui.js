@@ -762,14 +762,17 @@ function renderWorkspace() {
   $('workspaceFollow').closest('details').hidden = Boolean(settings.hideFollow);
   $('workspaceOpportunities').closest('details').hidden = Boolean(settings.hideOpportunities);
   const open = new Set([...document.querySelectorAll('.workspace-entry[open]')].map(node => node.dataset.wsEntry));
-  const preferences = workspaceRecords('preferences')[0] || professionalDefaults;
+  if (tab==='areas' || tab==='trabalho') {
   const opportunities = workspaceRecords('opportunity').filter(row => !row.archived);
+  if (tab==='areas') {
   const recruiterReturns = opportunities.filter(row=>row.date && !['Contratada','Reprovada','Descartada'].includes(row.status))
     .sort((a,b)=>a.date.localeCompare(b.date));
   $('workspaceFollow').innerHTML = workspacePanel('follow', {title:'Acompanhamentos'}) +
     (recruiterReturns.length ? `<h3>Retornos de oportunidades</h3><ul>${recruiterReturns.map(row=>
       `<li>${esc(row.date.split('-').reverse().join('/'))} · ${esc(row.companyName ? row.companyName + ' · ' : '')}${esc(row.name)}
       ${row.date<today()?' · Precisa cobrar':''} ${workspaceButton('Abrir oportunidade','edit',row.id)}</li>`).join('')}</ul>` : '');
+  } else {
+  const preferences = workspaceRecords('preferences')[0] || professionalDefaults;
   const comparison = opportunities.filter(row => workspaceComparison.has(row.id));
   $('workspaceOpportunities').innerHTML = `<details><summary>Preferências profissionais</summary><p>${workspaceTypes.preferences.fields.map(input =>
     esc(input.label + ' · ' + (input.kind === 'money' ? money(amountInCents(preferences[input.key])) : preferences[input.key] || ''))).join('<br>')}</p>
@@ -794,11 +797,13 @@ function renderWorkspace() {
       ${currentCompany.team ? workspacePanel('staff',{rows:workspaceRecords('staff').filter(row => row.companyKey === currentCompany.key)}) : ''}
       ${currentCompany.marketing ? '<p class="muted">Use publicações, relatórios e tráfego pago nas demandas desta empresa.</p>' : ''}`;
   }
+  }
+  }
   const showFinance = tab === 'financas' || (tab === 'areas' && area === 'Finanças' && !settings.hideFinance);
   $('workspaceFinance').hidden = !showFinance;
   if (showFinance) $('workspaceFinanceBody').innerHTML = financePanel();
   $('workspaceBaby').hidden = area !== 'Saúde & bebê' || Boolean(settings.hideBaby);
-  if (area === 'Saúde & bebê') {
+  if (tab==='areas' && area === 'Saúde & bebê') {
     const appointments = data.events.filter(event=>event.area==='Matteo' && !event.google?.cancelled)
       .sort((a,b)=>(a.date+(a.time || '')).localeCompare(b.date+(b.time || '')));
     $('workspaceBabyBody').innerHTML = `<h3>Compromissos do Matteo</h3>

@@ -241,6 +241,7 @@ async function syncCloud() {
   cloudError = '';
   statusForState();
   const user = cloudUser.id;
+  const previousData = data;
   try {
     if (!sync) {
       // Verifica a disponibilidade do esquema antes de vincular os registros locais.
@@ -274,7 +275,7 @@ async function syncCloud() {
       if (page && !page.more) lastCloudCheck = new Date();
       if (page?.more || (stillCurrent(user) && sync.queue.length && !cloudError)) scheduleSync(25);
     }
-    render();
+    if (data !== previousData) render();
   } catch (error) {
     if (cloudUser?.id !== user) return;
     cloudError = ['PGRST204', 'PGRST205', 'PGRST202', '42P01', '42501'].includes(error.code)
