@@ -216,7 +216,13 @@ button:disabled {
 }
 #wishPhotoPreview { max-width:240px; margin:8px 0; }
 #wishPhotoDrop { padding:10px; border:1px dashed #9cae9f; border-radius:8px; }
-.wish-empty-photo { min-height:68px; }
+.wish-photo-frame {
+  position:relative; width:100%; aspect-ratio:1; min-height:76px;
+  overflow:hidden; border-radius:8px; background:#f6f3eb;
+}
+.wish-photo-frame > .wish-photo, .wish-photo-frame > .wish-photo-status { position:absolute; inset:0; width:100%; height:100%; }
+.wish-photo-frame > .wish-photo-status:not([hidden]) { display:grid; place-content:center; gap:4px; text-align:center; padding:4px; }
+.wish-photo-status small[hidden] { display:none; }
 .finance-balance { background:#075c48; color:#fff; border-color:#075c48; }
 .finance-balance > div:first-child { order:1; }
 .finance-balance > div:nth-child(2) strong { font-size:1.55rem; }

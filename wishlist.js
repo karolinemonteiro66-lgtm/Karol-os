@@ -102,8 +102,11 @@ function renderWishlist() {
   const cards = visible.map(product=>{
       const image = validWishThumbnail(product.thumbnail) ? product.thumbnail : publicProductUrl(product.image);
       const url = safeStoreUrl(product.url);
-      return `<div class="wishcard">${image?`<img class="wish-photo" hidden src="${esc(image)}" alt="" referrerpolicy="no-referrer"><small class="wish-photo-status muted" hidden>Foto indisponível <button type="button" class="alt" data-wish-action="photo" data-id="${esc(product.id)}">Adicionar foto</button></small>`:
-        `<button type="button" class="alt wish-empty-photo" data-wish-action="photo" data-id="${esc(product.id)}">Adicionar foto</button>`}
+      return `<div class="wishcard"><div class="wish-photo-frame">
+        ${image?`<img class="wish-photo" hidden src="${esc(image)}" alt="" referrerpolicy="no-referrer">`:''}
+        <div class="wish-photo-status"><small class="muted" hidden>Foto indisponível</small>
+        <button type="button" class="alt" data-wish-action="photo" data-id="${esc(product.id)}">Adicionar foto</button></div>
+        </div>
         <div class="wishheart">${product.fav?'♥':'♡'}</div><strong>${esc(product.name)}</strong>
         <small>${esc(names.get(wishListId(product)) || 'Outros')}</small>
         ${url?`<small>${esc(new URL(url).hostname.replace(/^www\./,''))}</small>`:''}
@@ -295,6 +298,7 @@ function initWishlist() {
     const loaded = event.type === 'load';
     photo.hidden = !loaded;
     photo.nextElementSibling.hidden = loaded;
+    photo.nextElementSibling.querySelector('small').hidden = loaded;
   };
   $('wishItems').addEventListener('load', photoState, true);
   $('wishItems').addEventListener('error', photoState, true);
