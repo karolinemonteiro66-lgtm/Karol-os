@@ -293,11 +293,26 @@ async function fillWorkspace(page, selector, fields) {
     assert.match(await page.locator('#wishItems').textContent(),/Lista renomeada/);
     assert.match(await page.locator('#wishTotal').textContent(),/29,90/);
     assert.equal(await page.locator('#wishCount').textContent(),'1 item');
+    await page.evaluate(listId=>{
+      data.wishes.unshift({id:'wish-scroll-test',name:'Item anterior',listId,price:'10'});
+      renderWishlist();
+    },listId);
     await page.locator('#wishFavorites').click();
     assert.match(await page.locator('#wishTotal').textContent(),/Total dos favoritos.*0,00/);
     await page.locator('#wishFavorites').click();
-    await page.locator('#wishItems .wish-actions summary').click();
-    await page.locator('#wishItems [data-wish-action="fav"]').click();
+    const targetWish = page.locator('#wishItems .wishcard').filter({hasText:'Produto de teste'});
+    await targetWish.locator('summary').click();
+    const favorite = targetWish.locator('[data-wish-action="fav"]');
+    await favorite.scrollIntoViewIfNeeded();
+    const beforeFavorite = await page.evaluate(()=>scrollY);
+    await favorite.click();
+    assert.equal(await page.evaluate(()=>scrollY),beforeFavorite);
+    assert.match(await page.locator('#wishItems .wishcard').first().textContent(),/Item anterior/);
+    assert.equal(await targetWish.locator('details').evaluate(menu=>menu.open),true);
+    await page.evaluate(()=>{
+      data.wishes=data.wishes.filter(row=>row.id!=='wish-scroll-test');
+      renderWishlist();
+    });
     await page.locator('#wishFavorites').click();
     assert.match(await page.locator('#wishTotal').textContent(),/Total dos favoritos.*29,90/);
     await page.locator('#wishFilters').selectOption('list:Casa');

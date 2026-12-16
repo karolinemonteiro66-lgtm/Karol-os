@@ -22,6 +22,7 @@ function wishListId(product) {
 
 let selectedWishList = allWishes;
 let onlyWishFavorites = false;
+let renderedWishCards;
 let editingWish;
 let wishThumbnail = '';
 let wishPhotoBlob;
@@ -98,8 +99,7 @@ function renderWishlist() {
   $('wishTotal').textContent = (onlyWishFavorites ? 'Total dos favoritos' : selectedWishList ? 'Total da lista' : 'Total de todas as listas') + ' · ' + money(total);
   $('wishMissingPrices').textContent = missing ? missing + (missing === 1 ? ' item sem preço' : ' itens sem preço') : '';
   const names = new Map(lists.map(list=>[list.id,list.name]));
-  $('wishItems').innerHTML = visible
-    .sort((a,b)=>Number(b.fav)-Number(a.fav)).map(product=>{
+  const cards = visible.map(product=>{
       const image = validWishThumbnail(product.thumbnail) ? product.thumbnail : publicProductUrl(product.image);
       const url = safeStoreUrl(product.url);
       return `<div class="wishcard">${image?`<img class="wish-photo" hidden src="${esc(image)}" alt="" referrerpolicy="no-referrer"><small class="wish-photo-status muted" hidden>Foto indisponível <button type="button" class="alt" data-wish-action="photo" data-id="${esc(product.id)}">Adicionar foto</button></small>`:
@@ -110,13 +110,21 @@ function renderWishlist() {
         <label class="checkline"><input type="checkbox" data-wish-bought="${esc(product.id)}" ${product.bought?'checked':''}> Comprado</label>
         <div class="wishprice">${product.price ? money(amountInCents(product.price)) : 'Preço não informado'}</div>
         <div class="wish-card-actions">${url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" class="linkbtn">Abrir loja ↗</a>`:''}
-        <details class="wish-actions"><summary aria-label="Opções de ${esc(product.name)}" title="Opções">⋯</summary><div class="wish-action-menu">${workspaceButton('Planejar compra','wishPlan',product.id)}${workspaceButton('Criar meta','wishGoal',product.id)}
+        <details class="wish-actions" data-wish-menu="${esc(product.id)}"><summary aria-label="Opções de ${esc(product.name)}" title="Opções">⋯</summary><div class="wish-action-menu">${workspaceButton('Planejar compra','wishPlan',product.id)}${workspaceButton('Criar meta','wishGoal',product.id)}
         ${workspaceButton('Registrar despesa','wishPaid',product.id)}${workspaceButton('Vincular ao Matteo','wishBaby',product.id)}
         <button class="alt" data-wish-action="edit" data-id="${esc(product.id)}">Editar</button>
         <button class="alt" data-wish-action="fav" data-id="${esc(product.id)}">${product.fav?'♥ Favorito':'♡ Favoritar'}</button>
         <button class="alt" data-wish-action="delete" data-id="${esc(product.id)}" aria-label="Excluir desejo">Excluir</button></div></details></div></div>`;
     }).join('') || (onlyWishFavorites ? '<p class="muted">Nenhum favorito nesta seleção.</p>' :
       '<p class="muted">Nenhum produto nesta lista.</p>');
+  if (cards === renderedWishCards) return;
+  const container = $('wishItems');
+  const openMenus = new Set([...container.querySelectorAll('details[open]')].map(menu=>menu.dataset.wishMenu));
+  container.innerHTML = cards;
+  for (const menu of container.querySelectorAll('details')) {
+    menu.open = openMenus.has(menu.dataset.wishMenu);
+  }
+  renderedWishCards = cards;
 }
 
 function publicProductUrl(value, base) {
