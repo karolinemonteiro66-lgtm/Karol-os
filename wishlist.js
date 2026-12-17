@@ -158,7 +158,10 @@ function wishStoreUrl(value) {
   if (/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?::[0-9]+)?(?:[/?#]|$)/i.test(address)) {
     return safeStoreUrl('https://' + address);
   }
-  return safeStoreUrl(address);
+  if (!/\s/.test(address)) return safeStoreUrl(address);
+  // Alguns apps incluem o nome do produto junto do endereço ao compartilhar.
+  const links = address.match(/https?:\/\/[^\s<>"']+/gi) || [];
+  return links.length === 1 ? safeStoreUrl(links[0]) : '';
 }
 
 function publicProductUrl(value, base) {
@@ -264,7 +267,13 @@ function initWishlist() {
     if (updateWishList($('wishListToRename').value,$('wishRenamedListName').value)) $('wishRenamedListName').value = '';
   };
   $('wishLookup').onclick = lookupWishProduct;
-  $('wishUrl').addEventListener('paste',()=>{
+  $('wishUrl').addEventListener('paste',event=>{
+    const shared = event.clipboardData?.getData('text/plain');
+    const address = wishStoreUrl(shared);
+    if (address) {
+      event.preventDefault();
+      $('wishUrl').value = address;
+    }
     setTimeout(()=>{
       if (!$('wishLookup').disabled && publicProductUrl(wishStoreUrl($('wishUrl').value)) && !$('wishName').value) lookupWishProduct();
     },0);
