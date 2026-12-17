@@ -318,6 +318,8 @@ async function fillWorkspace(page, selector, fields) {
     assert.equal(await targetWish.locator('details').evaluate(menu=>menu.open),true);
     await targetWish.locator('[data-wish-priority]').selectOption('1');
     const earlierWish = page.locator('#wishItems .wishcard').filter({hasText:'Item anterior'});
+    const renner = 'https://www.lojasrenner.com.br/p/mag-soft-multi-make-mousse-face-lips-soft-matte-mboom/-/A-931694258-br.lr?sku=931694282&p=refreshContent';
+    assert.deepEqual(await page.evaluate(url=>[wishStoreUrl(url),wishStoreUrl('[Produto]('+url.replace('&',String.fromCharCode(92)+'&')+')')],renner),[renner,renner]);
     await earlierWish.getByRole('button',{name:'Adicionar link'}).click();
     assert.equal(await page.locator('#wishUrl').evaluate(node=>node===document.activeElement),true);
     await page.locator('#wishUrl').fill('Nome do produto\nhttps://loja.example.com/item-anterior?sku=123&cor=rosa');

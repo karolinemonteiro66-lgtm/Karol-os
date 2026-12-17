@@ -154,7 +154,9 @@ function renderWishlist() {
 }
 
 function wishStoreUrl(value) {
-  const address = String(value || '').trim();
+  const text = String(value || '').trim();
+  const markdown = /^\[[^\]]*\]\((https?:\/\/[^\s]+)\)$/i.exec(text);
+  const address = markdown ? markdown[1].replace(/\\&/g,'&') : text;
   if (/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?::[0-9]+)?(?:[/?#]|$)/i.test(address)) {
     return safeStoreUrl('https://' + address);
   }
