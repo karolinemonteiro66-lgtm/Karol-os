@@ -106,7 +106,7 @@ function renderWishlist() {
   const names = new Map(lists.map(list=>[list.id,list.name]));
   const cards = visible.map(product=>{
       const image = validWishThumbnail(product.thumbnail) ? product.thumbnail : publicProductUrl(product.image);
-      const url = safeStoreUrl(product.url);
+      const url = wishStoreUrl(product.url);
       const name = esc(product.name);
       const link = url ? `href="${esc(url)}" target="_blank" rel="noopener noreferrer"` : '';
       const photo = image ? `<img class="wish-photo"${url?'':' hidden'} src="${esc(image)}" alt="" referrerpolicy="no-referrer">` : '';
@@ -120,7 +120,8 @@ function renderWishlist() {
         ${url?`<small>${esc(new URL(url).hostname.replace(/^www\./,''))}</small>`:''}
         <label class="checkline"><input type="checkbox" data-wish-bought="${esc(product.id)}" ${product.bought?'checked':''}> Comprado</label>
         <div class="wishprice">${product.price ? money(amountInCents(product.price)) : 'Preço não informado'}</div>
-        <div class="wish-card-actions">${url?`<a ${link} class="linkbtn">Abrir loja ↗</a>`:''}
+        <div class="wish-card-actions">${url?`<a ${link} class="linkbtn">Abrir loja ↗</a>`:
+          `<button type="button" class="alt" data-wish-action="link" data-id="${esc(product.id)}">Adicionar link</button>`}
         <details class="wish-actions" data-wish-menu="${esc(product.id)}"><summary aria-label="Opções de ${esc(product.name)}" title="Opções">⋯</summary><div class="wish-action-menu">${workspaceButton('Planejar compra','wishPlan',product.id)}${workspaceButton('Criar meta','wishGoal',product.id)}
         ${workspaceButton('Registrar despesa','wishPaid',product.id)}${workspaceButton('Vincular ao Matteo','wishBaby',product.id)}
         <button class="alt" data-wish-action="edit" data-id="${esc(product.id)}">Editar</button>
@@ -150,6 +151,14 @@ function renderWishlist() {
     const priority = favorite ? visible[index].favoritePriority || '' : '';
     if (select.value !== priority) select.value = priority;
   });
+}
+
+function wishStoreUrl(value) {
+  const address = String(value || '').trim();
+  if (/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?::[0-9]+)?(?:[/?#]|$)/i.test(address)) {
+    return safeStoreUrl('https://' + address);
+  }
+  return safeStoreUrl(address);
 }
 
 function publicProductUrl(value, base) {
@@ -192,7 +201,7 @@ function parseProductDetails(html, url) {
 
 async function lookupWishProduct() {
   const input = $('wishUrl');
-  const url = publicProductUrl(input.value.trim());
+  const url = publicProductUrl(wishStoreUrl(input.value));
   const status = $('wishLookupStatus');
   if (!url) { status.textContent = 'Informe um link HTTPS público do produto.'; return; }
   const button = $('wishLookup');
@@ -216,7 +225,7 @@ async function lookupWishProduct() {
         html += decoder.decode(part.value,{stream:true});
       }
     } finally { await reader.cancel(); }
-    if (publicProductUrl(input.value.trim())!==url) { status.textContent = ''; return; }
+    if (publicProductUrl(wishStoreUrl(input.value))!==url) { status.textContent = ''; return; }
     const details = parseProductDetails(html,publicProductUrl(response.url) || url);
     const matched = [['wishName',details.name],['wishPrice',details.price],['wishImage',details.image]];
     for (const [id,value] of matched) {
@@ -257,7 +266,7 @@ function initWishlist() {
   $('wishLookup').onclick = lookupWishProduct;
   $('wishUrl').addEventListener('paste',()=>{
     setTimeout(()=>{
-      if (!$('wishLookup').disabled && publicProductUrl($('wishUrl').value.trim()) && !$('wishName').value) lookupWishProduct();
+      if (!$('wishLookup').disabled && publicProductUrl(wishStoreUrl($('wishUrl').value)) && !$('wishName').value) lookupWishProduct();
     },0);
   });
   $('wishFile').onchange = event=>{ if (event.target.files[0]) prepareWishPhoto(event.target.files[0]); };
@@ -289,9 +298,10 @@ function initWishlist() {
   $('wishCancelEdit').onclick = clearWishEditor;
   $('wishForm').onsubmit = event=>{
     event.preventDefault();
-    const url = $('wishUrl').value.trim();
+    const address = $('wishUrl').value.trim();
+    const url = wishStoreUrl(address);
     const image = $('wishImage').value.trim();
-    if (url && !safeStoreUrl(url) || image && !publicProductUrl(image)) {
+    if ((address && !url) || (image && !publicProductUrl(image))) {
       alert('Confira o endereço da loja e o link HTTPS da foto.');
       return;
     }
@@ -340,7 +350,7 @@ function initWishlist() {
     if (!button) return;
     const product = wishProducts().find(record=>record.id===button.dataset.id);
     if (!product) return;
-    if (['edit','photo'].includes(button.dataset.wishAction)) {
+    if (['edit','photo','link'].includes(button.dataset.wishAction)) {
       editingWish = product.id;
       wishPhotoSequence++;
       wishPhotoBlob = undefined;
@@ -354,7 +364,8 @@ function initWishlist() {
       $('wishCategory').value = wishListId(product);
       $('wishFormTitle').textContent = 'Editar produto';
       $('wishCancelEdit').hidden = false;
-      $(button.dataset.wishAction==='photo'?'wishFile':'wishName').focus();
+      const focusField = {photo:'wishFile',link:'wishUrl',edit:'wishName'}[button.dataset.wishAction];
+      $(focusField).focus();
       return;
     }
     if (button.dataset.wishAction==='fav') {

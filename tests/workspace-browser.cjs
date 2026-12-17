@@ -318,6 +318,12 @@ async function fillWorkspace(page, selector, fields) {
     assert.equal(await targetWish.locator('details').evaluate(menu=>menu.open),true);
     await targetWish.locator('[data-wish-priority]').selectOption('1');
     const earlierWish = page.locator('#wishItems .wishcard').filter({hasText:'Item anterior'});
+    await earlierWish.getByRole('button',{name:'Adicionar link'}).click();
+    assert.equal(await page.locator('#wishUrl').evaluate(node=>node===document.activeElement),true);
+    await page.locator('#wishUrl').fill('loja.example.com/item-anterior');
+    await page.getByRole('button',{name:'Salvar na Wishlist'}).click();
+    assert.equal(await earlierWish.getByRole('link',{name:'Abrir loja'}).getAttribute('href'),'https://loja.example.com/item-anterior');
+
     await earlierWish.locator('summary').click();
     await earlierWish.locator('[data-wish-priority]').selectOption('2');
     await page.locator('#wishFavorites').click();

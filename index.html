@@ -98,7 +98,7 @@
 <form id="wishCreateList" class="wishform"><label>Nome da nova lista<input id="wishNewListName" required maxlength="60"></label><button>Criar lista</button></form>
 <form id="wishRenameList" class="wishform"><label>Lista para renomear<select id="wishListToRename"></select></label><label>Novo nome<input id="wishRenamedListName" required maxlength="60"></label><button>Renomear lista</button></form></details></section>
 <section class="card wide hidden" data-page="wishlist"><h2 id="wishFormTitle">Guardar um desejo</h2><form id="wishForm" class="wishform">
-<label>Link da loja<input id="wishUrl" type="url" placeholder="https://..."></label><button id="wishLookup" type="button" class="alt">Buscar foto e preço</button>
+<label>Link da loja<input id="wishUrl" type="text" inputmode="url" autocapitalize="none" placeholder="https://..."></label><button id="wishLookup" type="button" class="alt">Buscar foto e preço</button>
 <p class="muted wide" id="wishLookupStatus" role="status"></p>
 <label>Produto<input id="wishName" required maxlength="140"></label><label>Lista<select id="wishCategory"></select></label>
 <label>Preço estimado (R$)<input id="wishPrice" type="number" min="0" step="0.01"></label><label>Link da foto<input id="wishImage" type="url" placeholder="https://..."></label>
