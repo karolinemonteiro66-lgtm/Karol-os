@@ -10,7 +10,7 @@ const reminderFields = [field('remind','Lembrar no aplicativo','checkbox'),field
 const workspaceTypes = {
   follow: { title:'Aguardando retorno', name:'Assunto', fields:[
     ...textFields(['person','Pessoa ou empresa'],['category','Categoria']),
-    listField('area','Área',['Pessoal','Saúde & bebê','Inglês','Negócios','Finanças','Casa']),
+    listField('area','Área',['Pessoal','Saúde & bebê','Matteo','Inglês','Negócios','Finanças','Casa']),
     listField('status','Status',followStages), ...dates(['started','Data de início'],['date','Prazo esperado'],['followDate','Cobrar em']),
     field('action','Próxima ação'), priority, field('checklist','Mostrar cobrança no checklist','checkbox'),
     field('url','Link','url'), notes, ...reminderFields ], history:true },
@@ -813,8 +813,8 @@ function renderWorkspace() {
   const showFinance = tab === 'financas' || (tab === 'areas' && area === 'Finanças' && !settings.hideFinance);
   $('workspaceFinance').hidden = !showFinance;
   if (showFinance) $('workspaceFinanceBody').innerHTML = financePanel();
-  $('workspaceBaby').hidden = area !== 'Saúde & bebê' || Boolean(settings.hideBaby);
-  if (tab==='areas' && area === 'Saúde & bebê') {
+  $('workspaceBaby').hidden = area !== 'Matteo' || Boolean(settings.hideBaby);
+  if (tab==='areas' && area === 'Matteo') {
     const appointments = data.events.filter(event=>event.area==='Matteo' && !event.google?.cancelled)
       .sort((a,b)=>(a.date+(a.time || '')).localeCompare(b.date+(b.time || '')));
     $('workspaceBabyBody').innerHTML = `<h3>Compromissos do Matteo</h3>
