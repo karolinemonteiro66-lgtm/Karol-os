@@ -11,7 +11,7 @@ const {startFixture}=require('./sync-browser.cjs');
   await page.locator('[data-tab="trabalho"]').click();
   await page.locator('#lpShiftForm').waitFor();
   await page.evaluate(()=>{
-   data.workspace.push({id:'co-test',type:'company',name:'Empresa fictícia'},{id:'staff-test',type:'staff',name:'Pessoa fictícia'});
+   data.workspace.push({id:'co-test',type:'company',name:'Empresa fictícia'},{id:'staff-test',type:'staff',name:'Pessoa fictícia',companyKey:'co-test'});
    render();
   });
   await page.locator('#lpShiftCompany').selectOption('co-test');
