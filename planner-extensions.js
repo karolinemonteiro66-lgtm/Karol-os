@@ -5,6 +5,7 @@ const $=id=>document.getElementById(id);
 const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const records=type=>(data.workspace||[]).filter(r=>r.type===type&&!r.archived);
 const uuid=()=>crypto.randomUUID();
+let updateCalendar=()=>{};
 function store(record){data.workspace.push({...record,updated:new Date().toISOString(),persisted:true});save();}
 function remove(id){if(!confirm('Excluir este registro?'))return;data.workspace=data.workspace.filter(r=>r.id!==id);save();}
 function start(){
@@ -41,6 +42,7 @@ function start(){
   $('lpShiftCalendar').innerHTML=html;
   $('lpLeaveList').innerHTML=leaves().filter(r=>r.date?.startsWith(key)).sort((a,b)=>a.date.localeCompare(b.date)).map(r=>'<div class="item"><div class="content"><strong>'+safe(r.date)+' · '+safe(people.get(r.staffId)||'Colaborador')+'</strong><span>'+safe(r.reason)+'</span></div><button type="button" class="alt" data-remove-leave="'+safe(r.id)+'">Excluir</button></div>').join('')||'<p class="muted">Nenhuma folga registrada neste mês.</p>';
  }
+ updateCalendar=renderCalendar;
  $('lpMonthPrev').onclick=()=>{calendarMonth.setMonth(calendarMonth.getMonth()-1);renderCalendar();};
  $('lpMonthNext').onclick=()=>{calendarMonth.setMonth(calendarMonth.getMonth()+1);renderCalendar();};
  $('lpShiftCompany').addEventListener('change',renderCalendar);
@@ -122,7 +124,7 @@ function refresh(){
   if(old)$('lpShiftStaff').value=old;
   if($('lpLeaveStaff'))$('lpLeaveStaff').innerHTML=records('staff').map(r=>'<option value="'+safe(r.id)+'">'+safe(r.name)+'</option>').join('');
   const names=new Map(records('staff').map(r=>[r.id,r.name]));
-  renderCalendar();
+  updateCalendar();
   $('lpShiftList').innerHTML=records('shift').sort((a,b)=>a.date.localeCompare(b.date)).map(r=>'<div class="item"><div class="content"><strong>'+safe(r.date)+' · '+safe(names.get(r.staffId)||'Colaborador removido')+'</strong><span>'+safe(r.start)+'–'+safe(r.end)+'</span></div><button type="button" class="alt" data-remove-shift="'+safe(r.id)+'">Excluir</button></div>').join('')||'<p class="muted">Nenhum turno cadastrado.</p>';
  }
  if($('lpAreaPhotos'))$('lpAreaPhotos').innerHTML=records('areaPhoto').map(r=>'<div class="item"><img alt="" width="90" src="'+safe(r.thumbnail)+'"><div class="content"><strong>'+safe(r.name)+'</strong><span>'+safe(r.area)+'</span></div><button type="button" class="alt" data-remove-photo="'+safe(r.id)+'">Excluir</button></div>').join('')||'<p class="muted">Nenhuma imagem cadastrada.</p>';
