@@ -42,7 +42,7 @@ $('plannerMenuItems').onclick = event=>{
   plannerMenu.close();
   if (Object.hasOwn(plannerActions,action)) return plannerActions[action]();
   if (action==='workspaceSettings') return openWorkspace('workspaceSettings',workspaceRecords('workspaceSettings')[0]);
-  if (action==='workspaceBaby') area = 'Saúde & bebê';
+  if (action==='workspaceBaby') area = 'Matteo';
   if (action.startsWith('workspace')) {
     changeTab(action==='workspaceOpportunities'?'trabalho':'areas');
     const target = $(action);
