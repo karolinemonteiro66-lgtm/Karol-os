@@ -57,6 +57,7 @@ module.exports = {startFixture};
 if (require.main === module) (async () => {
   const db = await database();
   await db.exec(await fs.readFile(path.join(__dirname,'../supabase/03_workspace.sql'),'utf8'));
+  await db.exec(await fs.readFile(path.join(__dirname,'../supabase/04_workspace_extensions.sql'),'utf8'));
   await db.query('insert into public.karol_workspace_members values ($1)',[a]);
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox'] });
   const { server, origin, url } = await startFixture();
