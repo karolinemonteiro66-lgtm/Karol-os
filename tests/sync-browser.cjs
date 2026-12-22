@@ -194,6 +194,7 @@ if (require.main === module) (async () => {
     await focus(other.page);
     await wait(other.page,()=>data.tasks.length===0);
     await one.page.evaluate(()=>{
+      data.workspace.push({id:'photo-area-sync-test',type:'areaPhoto',name:'Quarto Matteo',area:'Matteo',thumbnail:document.createElement('canvas').toDataURL('image/jpeg',.6)});
       data.workspace.push({id:'quick-finance-test',type:'finance',name:'Conta entre aparelhos',
         direction:'Despesa',status:'Prevista',amount:'25.00',date:today()});
       data.wishes.push({id:'photobetween',name:'Foto entre aparelhos',price:'10',
@@ -203,6 +204,9 @@ if (require.main === module) (async () => {
     await saved(one.page,'Sincronizado');
     await focus(two.page);
     await wait(two.page,()=>wishProducts().some(row=>row.id==='photobetween' && validWishThumbnail(row.thumbnail)));
+    await wait(two.page,()=>workspaceRecords('areaPhoto').some(row=>row.id==='photo-area-sync-test' && row.area==='Matteo' && validWishThumbnail(row.thumbnail)));
+    await two.page.reload();
+    await wait(two.page,()=>workspaceRecords('areaPhoto').some(row=>row.id==='photo-area-sync-test' && validWishThumbnail(row.thumbnail)));
     await two.page.locator('[data-tab="financas"]').click();
     await two.page.getByRole('checkbox',{name:'Marcar como paga: Conta entre aparelhos'}).click();
     await saved(two.page,'Sincronizado');
