@@ -1,7 +1,7 @@
 name: Validacao do Life Planner
 on:
   push:
-    branches: [melhorias-funcionais-sem-layout-20261222]
+    branches: [main, melhorias-funcionais-sem-layout-20261222]
   workflow_dispatch:
 jobs:
   browser:
