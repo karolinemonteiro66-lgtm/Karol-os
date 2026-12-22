@@ -31,7 +31,7 @@ begin
 
   if p_collection = 'workspace' and p_next is not null and (
     coalesce(p_next->>'type','') not in ('follow','opportunity','preferences','finance','debt','goal',
-      'card','cardPayment','financeCategory','financeMethod','company','operations','staff','baby','babySettings','history','calendarSettings','workspaceSettings','areaPhoto','shift') or
+      'card','cardPayment','financeCategory','financeMethod','company','operations','staff','baby','babySettings','history','calendarSettings','workspaceSettings','areaPhoto','shift','shiftLeave') or
     (p_next->>'type' = 'baby' and coalesce(p_next->>'category','') not in
       ('Enxoval','Quarto','Chá de bebê','Mala · Bebê','Mala · Mãe','Mala · Acompanhante','Mala · Documentos','Mala · Extras','Memória'))
   ) then
