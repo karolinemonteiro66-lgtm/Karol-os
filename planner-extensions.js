@@ -91,10 +91,10 @@ function start(){
   const dialog=document.createElement('dialog');dialog.id='lpVisionDialog';dialog.className='lp-vision-dialog';
   dialog.innerHTML='<form method="dialog"><button class="alt" aria-label="Fechar galeria">Fechar ×</button></form><h2>Minhas inspirações</h2><div id="lpVisionGallery"></div>';
   document.body.append(dialog);
-  const currentArea=()=>typeof window.area==='string'?window.area:(typeof area!=='undefined'?area:'');
+  const currentArea=()=>typeof area!=='undefined'?area:'';
   function renderVision(){
    const chosen=currentArea();
-   const aliases=chosen==='Saúde & bebê'?['Saúde & bebê','Matteo']:[chosen];
+   const aliases=[chosen]; // Saúde e Matteo são áreas independentes; nunca misturar imagens.
    const photos=records('areaPhoto').filter(r=>aliases.includes(r.area)&&r.thumbnail?.startsWith('data:image/'));
    board.hidden=!chosen;
    if(!chosen)return;
@@ -119,7 +119,7 @@ function start(){
   const photos=document.createElement('section');photos.className='card wide hidden';photos.dataset.page='areas';
   photos.innerHTML='<h2>Imagens de referência das minhas áreas</h2><p class="muted">Fotos compactadas e salvas junto aos dados do planner. Evite documentos sensíveis.</p><form id="lpAreaPhotoForm" class="fitform"><label>Área<select id="lpAreaPhotoArea"></select></label><label>Título<input id="lpAreaPhotoTitle" required maxlength="100"></label><label>Imagem<input id="lpAreaPhotoFile" type="file" accept="image/*" required></label><button>Guardar referência</button></form><div id="lpAreaPhotos"></div>';
   areaSection.parentElement.insertBefore(photos,areaSection.nextSibling);
-  $('lpAreaPhotoArea').innerHTML=[...AREAS,'Matteo'].map(a=>'<option>'+safe(a)+'</option>').join('');
+  $('lpAreaPhotoArea').innerHTML=[...new Set([...(typeof activeAreas==='function'?activeAreas():AREAS),'Matteo'])].map(a=>'<option>'+safe(a)+'</option>').join('');
   $('lpAreaPhotoForm').onsubmit=async e=>{
    e.preventDefault();const file=$('lpAreaPhotoFile').files[0];if(!file||!file.type.startsWith('image/')||file.size>10*1024*1024)return alert('Escolha uma imagem de até 10 MB.');
    let url=URL.createObjectURL(file);
