@@ -109,7 +109,7 @@ function renderWishlist() {
       const url = wishStoreUrl(product.url);
       const name = esc(product.name);
       const link = url ? `href="${esc(url)}" target="_blank" rel="noopener noreferrer"` : '';
-      const photo = image ? `<img class="wish-photo"${url?'':' hidden'} src="${esc(image)}" alt="" referrerpolicy="no-referrer">` : '';
+      const photo = image ? `<img class="wish-photo" hidden src="${esc(image)}" alt="" referrerpolicy="no-referrer">` : '';
       return `<div class="wishcard"><div class="wish-photo-frame">
         ${url && photo ? `<a class="wish-photo-link" ${link} aria-label="Abrir ${name} na loja" hidden>${photo}</a>` : photo}
         <div class="wish-photo-status"><small class="muted" hidden>Foto indisponível</small>
