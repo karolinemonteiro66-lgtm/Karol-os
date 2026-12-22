@@ -30,6 +30,18 @@ const {startFixture}=require('./sync-browser.cjs');
   await page.locator('#lpAreaPhotoForm button').click();
   await page.waitForFunction(()=>document.querySelector('#lpAreaPhotos').textContent.includes('Quarto de referência'));
   assert.equal(await page.evaluate(()=>data.workspace.some(r=>r.type==='areaPhoto'&&r.area==='Matteo')),true);
+  await page.locator('[data-tab="wishlist"]').click();
+  await page.evaluate(()=>{
+    data.wishes.push({id:'wish-test',kind:'product',name:'Foto de teste',category:'Casa',thumbnail:'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==',url:'https://example.com/item'});
+    render();
+  });
+  assert.equal(await page.locator('#wishItems .wishcard').count()>0,true);
+  await page.reload();
+  await page.locator('[data-tab="areas"]').click();
+  await page.waitForFunction(()=>document.querySelector('#lpAreaPhotos').textContent.includes('Quarto de referência'));
+  assert.equal(await page.evaluate(()=>data.workspace.some(r=>r.type==='areaPhoto'&&r.area==='Matteo')),true);
+  await page.locator('[data-tab="trabalho"]').click();
+  assert.match(await page.locator('#lpShiftList').textContent(),/Pessoa fictícia/);
   assert.deepEqual(errors,[]);
   console.log('Fluxos de escalas e fotos: aprovados');
  }finally{await browser.close();await new Promise(resolve=>fixture.server.close(resolve));}
