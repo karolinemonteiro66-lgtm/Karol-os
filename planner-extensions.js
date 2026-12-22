@@ -8,8 +8,8 @@ const companies=()=>typeof companyDirectory==='function'?companyDirectory().filt
 const staffFor=company=>records('staff').filter(r=>r.companyKey===company||r.companyId===company);
 const uuid=()=>crypto.randomUUID();
 let updateCalendar=()=>{};
-function store(record){data.workspace.push({...record,updated:new Date().toISOString(),persisted:true});save();}
-function remove(id){if(!confirm('Excluir este registro?'))return;data.workspace=data.workspace.filter(r=>r.id!==id);save();}
+function store(record){data.workspace.push({...record,updated:new Date().toISOString(),persisted:true});save();window.lpRefreshVision?.();}
+function remove(id){if(!confirm('Excluir este registro?'))return;data.workspace=data.workspace.filter(r=>r.id!==id);save();window.lpRefreshVision?.();}
 function start(){
  const work=document.querySelector('[data-page="trabalho"]');
  if(!work)return;
@@ -82,6 +82,38 @@ function start(){
   };$('lpSuggestResult').append(confirm);
  };
 
+
+ // Vision board por área: reutiliza as imagens existentes, sem migrar ou duplicar registros.
+ const areaItems=$('areaItems');
+ if(areaItems){
+  const board=document.createElement('section');board.id='lpVisionBoard';board.className='lp-vision-board';
+  areaItems.parentElement.insertBefore(board,areaItems);
+  const dialog=document.createElement('dialog');dialog.id='lpVisionDialog';dialog.className='lp-vision-dialog';
+  dialog.innerHTML='<form method="dialog"><button class="alt" aria-label="Fechar galeria">Fechar ×</button></form><h2>Minhas inspirações</h2><div id="lpVisionGallery"></div>';
+  document.body.append(dialog);
+  const currentArea=()=>typeof window.area==='string'?window.area:(typeof area!=='undefined'?area:'');
+  function renderVision(){
+   const chosen=currentArea();
+   const aliases=chosen==='Saúde & bebê'?['Saúde & bebê','Matteo']:[chosen];
+   const photos=records('areaPhoto').filter(r=>aliases.includes(r.area)&&r.thumbnail?.startsWith('data:image/'));
+   board.hidden=!chosen;
+   if(!chosen)return;
+   board.innerHTML='<div class="lp-vision-heading"><div><span class="lp-vision-kicker">MEU UNIVERSO VISUAL</span><h3>Vision board · '+safe(chosen)+'</h3><p>Suas inspirações reunidas em um só lugar.</p></div><button type="button" class="alt" id="lpVisionOpen">Ver todas ('+photos.length+')</button></div>'+
+    (photos.length?'<div class="lp-vision-collage">'+photos.slice(0,8).map((r,i)=>'<button type="button" data-vision-id="'+safe(r.id)+'" class="lp-vision-tile lp-vision-tile-'+i+'" aria-label="Ver '+safe(r.name)+'"><img loading="lazy" alt="'+safe(r.name)+'" src="'+safe(r.thumbnail)+'"></button>').join('')+'</div>':'<div class="lp-vision-empty">Adicione imagens de referência mais abaixo para montar seu painel de inspirações.</div>');
+   const showGallery=id=>{
+    $('lpVisionGallery').innerHTML=photos.map(r=>'<article class="lp-vision-photo" id="vision-'+safe(r.id)+'"><img alt="'+safe(r.name)+'" src="'+safe(r.thumbnail)+'"><strong>'+safe(r.name)+'</strong></article>').join('')||'<p>Sem imagens nesta área.</p>';
+    dialog.showModal();
+    if(id){const node=document.getElementById('vision-'+id);node?.scrollIntoView({block:'nearest'});}
+   };
+   $('lpVisionOpen').onclick=()=>showGallery('');
+   board.querySelectorAll('[data-vision-id]').forEach(btn=>btn.onclick=()=>showGallery(btn.dataset.visionId));
+  }
+  const oldVisionRender=window.render;
+  window.render=function(){oldVisionRender();renderVision();};
+  window.lpRefreshVision=renderVision;
+  renderVision();
+ }
+
  const area=document.querySelector('[data-page="areas"]');
  if(area){
   const photos=document.createElement('section');photos.className='card wide hidden';photos.dataset.page='areas';
@@ -99,7 +131,7 @@ function start(){
     let encoded=canvas.toDataURL('image/jpeg',0.55);
     if(encoded.length>40000)return alert('Imagem muito grande após compactação. Escolha outra imagem.');
     store({id:uuid(),type:'areaPhoto',name:$('lpAreaPhotoTitle').value.trim(),area:$('lpAreaPhotoArea').value,thumbnail:encoded});
-    e.target.reset();
+    e.target.reset();window.lpRefreshVision?.();
    }catch{alert('Não foi possível ler a imagem.');}finally{URL.revokeObjectURL(url);}
   };
   $('lpAreaPhotos').onclick=e=>{const id=e.target.closest('[data-remove-photo]')?.dataset.removePhoto;if(id)remove(id);};
