@@ -18,6 +18,6 @@ jobs:
       - name: Testes de regressao e navegacao
         env:
           CHROMIUM_PATH: /usr/bin/chromium
-        run: npm test
+        run: npm test && node tests/extensions-browser.cjs
       - name: Testes de regras novas
         run: npm run test:features
