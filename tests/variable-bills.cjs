@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict');
+const bills=require('../variable-bills.js');
+assert.equal(bills.nextDueDate('2027-01-31',1),'2027-02-28');
+assert.equal(bills.nextDueDate('2028-01-31',1),'2028-02-29');
+assert.throws(()=>bills.nextDueDate('2027-02-30',1));
+const series={id:'agua',name:'Água',firstDue:'2027-01-31',estimatedAmount:'125.00'};
+const first=bills.makeVariableOccurrence(series,1,[]);
+assert.equal(first.record.amount,'');
+assert.equal(first.record.amountConfirmed,false);
+assert.equal(first.record.estimatedAmount,'125.00');
+assert.equal(bills.makeVariableOccurrence(series,1,[first.record]).created,false);
+const confirmed=bills.confirmVariableAmount(first.record,'143,25');
+assert.equal(confirmed.amount,'143.25');
+assert.equal(bills.variableTotal([first.record,confirmed]),14325);
+assert.equal(first.record.amount,'');
+console.log('Contas variáveis: testes concluídos.');
