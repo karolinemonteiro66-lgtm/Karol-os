@@ -163,7 +163,7 @@ function wishStoreUrl(value) {
   if (!/\s/.test(address)) return safeStoreUrl(address);
   // Alguns apps incluem o nome do produto junto do endereço ao compartilhar.
   const links = address.match(/https?:\/\/[^\s<>"']+/gi) || [];
-  return links.length === 1 ? safeStoreUrl(links[0]) : '';
+  return links.length === 1 ? safeStoreUrl(links[0].replace(/[.,;!?]+$/,'')) : '';
 }
 
 function publicProductUrl(value, base) {
