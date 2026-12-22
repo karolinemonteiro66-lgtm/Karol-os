@@ -105,8 +105,8 @@ function renderWishlist() {
   $('wishMissingPrices').textContent = missing ? missing + (missing === 1 ? ' item sem preço' : ' itens sem preço') : '';
   const names = new Map(lists.map(list=>[list.id,list.name]));
   const cards = visible.map(product=>{
-      const image = validWishThumbnail(product.thumbnail) ? product.thumbnail : publicProductUrl(product.image);
-      const url = wishStoreUrl(product.url);
+      const url = wishLegacyStoreUrl(product);
+      const image = validWishThumbnail(product.thumbnail) ? product.thumbnail : (url === wishStoreUrl(product.image) ? '' : publicProductUrl(product.image));
       const name = esc(product.name);
       const link = url ? `href="${esc(url)}" target="_blank" rel="noopener noreferrer"` : '';
       const photo = image ? `<img class="wish-photo" hidden src="${esc(image)}" alt="" referrerpolicy="no-referrer">` : '';
@@ -151,6 +151,17 @@ function renderWishlist() {
     const priority = favorite ? visible[index].favoritePriority || '' : '';
     if (select.value !== priority) select.value = priority;
   });
+}
+
+function wishLegacyStoreUrl(product) {
+  const address = wishStoreUrl(product?.url);
+  if (address) return address;
+  const legacy = wishStoreUrl(product?.image);
+  if (!legacy) return '';
+  try {
+    const host = new URL(legacy).hostname.toLowerCase();
+    return /(^|\\.)(tiktok\\.com|shopee\\.com\\.br|shein\\.com|amazon\\.com\\.br|lojasrenner\\.com\\.br|magazineluiza\\.com\\.br|mercadolivre\\.com\\.br|meli\\.la|aliexpress\\.com)$/.test(host) ? legacy : '';
+  } catch { return ''; }
 }
 
 function wishStoreUrl(value) {
@@ -310,7 +321,8 @@ function initWishlist() {
   $('wishForm').onsubmit = event=>{
     event.preventDefault();
     const address = $('wishUrl').value.trim();
-    const url = wishStoreUrl(address);
+    const current = editingWish && wishProducts().find(product=>product.id===editingWish);
+    const url = wishStoreUrl(address) || (!address && current ? wishLegacyStoreUrl(current) : '');
     const image = $('wishImage').value.trim();
     if ((address && !url) || (image && !publicProductUrl(image))) {
       alert('Confira o endereço da loja e o link HTTPS da foto.');
@@ -319,7 +331,6 @@ function initWishlist() {
     const name = $('wishName').value.trim();
     if (!name) return;
     const listId = $('wishCategory').value;
-    const current = editingWish && wishProducts().find(product=>product.id===editingWish);
     if (editingWish && !current) { clearWishEditor(); return; }
     const existingBytes = wishProducts().filter(item=>item.id!==current?.id && validWishThumbnail(item.thumbnail))
       .reduce((sum,item)=>sum+item.thumbnail.length,0);
@@ -368,9 +379,10 @@ function initWishlist() {
       $('wishFile').value = '';
       wishThumbnail = validWishThumbnail(product.thumbnail) ? product.thumbnail : '';
       updateWishPhotoPreview();
-      for (const [field,key] of [['Name','name'],['Url','url'],['Price','price'],['Image','image']]) {
+      for (const [field,key] of [['Name','name'],['Price','price'],['Image','image']]) {
         $('wish'+field).value = product[key] || '';
       }
+      $('wishUrl').value = wishLegacyStoreUrl(product);
       $('wishFav').checked = Boolean(product.fav);
       $('wishCategory').value = wishListId(product);
       $('wishFormTitle').textContent = 'Editar produto';
