@@ -13,6 +13,71 @@ function start(){
  const section=document.createElement('section');section.className='card wide hidden';section.dataset.page='trabalho';
  section.innerHTML='<h2>Escalas de colaboradores</h2><p class="muted">Cadastre turnos e confira conflitos antes de salvar.</p><form id="lpShiftForm" class="fitform"><label>Empresa<select id="lpShiftCompany" required></select></label><label>Colaborador<select id="lpShiftStaff" required></select></label><label>Data<input id="lpShiftDate" type="date" required></label><div class="split"><label>Entrada<input id="lpShiftStart" type="time" required></label><label>Saída<input id="lpShiftEnd" type="time" required></label></div><button>Adicionar turno</button></form><div id="lpShiftList"></div>';
  work.parentElement.insertBefore(section,work.nextSibling);
+
+ const calendar=document.createElement('section');
+ calendar.className='lp-calendar-panel';
+ calendar.innerHTML='<div class="lp-calendar-head"><h3>Calendário mensal de escalas</h3><div><button type="button" class="alt" id="lpMonthPrev" aria-label="Mês anterior">‹</button> <strong id="lpMonthTitle"></strong> <button type="button" class="alt" id="lpMonthNext" aria-label="Próximo mês">›</button></div></div><p class="muted">Escolha uma empresa e veja os turnos por dia. Clique em um dia para preencher a data do novo turno.</p><div id="lpShiftCalendar" class="lp-shift-calendar" role="grid" aria-label="Escala mensal"></div><div class="lp-calendar-tools"><h3>Folgas e indisponibilidades</h3><form id="lpLeaveForm" class="fitform"><label>Colaborador<select id="lpLeaveStaff" required></select></label><label>Data<input type="date" id="lpLeaveDate" required></label><label>Motivo<select id="lpLeaveReason"><option>Folga</option><option>Indisponível</option><option>Férias</option></select></label><button>Registrar folga</button></form><div id="lpLeaveList"></div><h3>Sugestão de escala</h3><p class="muted">Prévia de distribuição de turnos; nada é salvo sem sua confirmação. Confira descansos e regras trabalhistas antes de aprovar.</p><label>Horário de entrada<input id="lpSuggestStart" type="time" value="09:00"></label><label>Horário de saída<input id="lpSuggestEnd" type="time" value="17:00"></label><button type="button" class="alt" id="lpSuggestPreview">Sugerir dias sem cobertura</button><div id="lpSuggestResult"></div></div>';
+ section.append(calendar);
+ let calendarMonth=new Date();calendarMonth.setDate(1);
+ const monthKey=()=>calendarMonth.getFullYear()+'-'+String(calendarMonth.getMonth()+1).padStart(2,'0');
+ const daysInMonth=()=>new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,0).getDate();
+ const selectedCompany=()=> $('lpShiftCompany').value;
+ const leaves=()=>records('shiftLeave');
+ function renderCalendar(){
+  if(!$('lpShiftCalendar'))return;
+  const key=monthKey(),shifts=records('shift').filter(r=>r.companyId===selectedCompany()&&r.date?.startsWith(key));
+  const people=new Map(records('staff').map(s=>[s.id,s.name]));
+  const first=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth(),1).getDay();
+  const names=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+  $('lpMonthTitle').textContent=calendarMonth.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+  let html=names.map(n=>'<div class="lp-day-label" role="columnheader">'+n+'</div>').join('');
+  for(let i=0;i<first;i++)html+='<div class="lp-calendar-blank"></div>';
+  for(let d=1;d<=daysInMonth();d++){
+   const date=key+'-'+String(d).padStart(2,'0');
+   const dayShifts=shifts.filter(s=>s.date===date);
+   const dayLeaves=leaves().filter(s=>s.date===date);
+   html+='<button type="button" class="lp-calendar-day" data-calendar-date="'+date+'" aria-label="'+date+'; '+dayShifts.length+' turnos"><strong>'+d+'</strong>'+dayShifts.map(s=>'<span class="lp-calendar-shift">'+safe(people.get(s.staffId)||'Colaborador')+'<small>'+safe(s.start)+'–'+safe(s.end)+'</small></span>').join('')+dayLeaves.map(s=>'<span class="lp-calendar-leave">☾ '+safe(people.get(s.staffId)||'Colaborador')+'</span>').join('')+'</button>';
+  }
+  $('lpShiftCalendar').innerHTML=html;
+  $('lpLeaveList').innerHTML=leaves().filter(r=>r.date?.startsWith(key)).sort((a,b)=>a.date.localeCompare(b.date)).map(r=>'<div class="item"><div class="content"><strong>'+safe(r.date)+' · '+safe(people.get(r.staffId)||'Colaborador')+'</strong><span>'+safe(r.reason)+'</span></div><button type="button" class="alt" data-remove-leave="'+safe(r.id)+'">Excluir</button></div>').join('')||'<p class="muted">Nenhuma folga registrada neste mês.</p>';
+ }
+ $('lpMonthPrev').onclick=()=>{calendarMonth.setMonth(calendarMonth.getMonth()-1);renderCalendar();};
+ $('lpMonthNext').onclick=()=>{calendarMonth.setMonth(calendarMonth.getMonth()+1);renderCalendar();};
+ $('lpShiftCompany').addEventListener('change',renderCalendar);
+ $('lpShiftCalendar').onclick=e=>{const date=e.target.closest('[data-calendar-date]')?.dataset.calendarDate;if(date){$('lpShiftDate').value=date;$('lpShiftDate').focus();}};
+ $('lpLeaveForm').onsubmit=e=>{
+  e.preventDefault();const staffId=$('lpLeaveStaff').value,date=$('lpLeaveDate').value,reason=$('lpLeaveReason').value;
+  if(!staffId||!date)return;
+  if(leaves().some(r=>r.staffId===staffId&&r.date===date))return alert('Já existe folga ou indisponibilidade nessa data.');
+  if(records('shift').some(r=>r.staffId===staffId&&r.date===date))return alert('Há um turno cadastrado nessa data. Remova o turno antes de registrar a folga.');
+  store({id:uuid(),type:'shiftLeave',name:reason,staffId,date,reason});renderCalendar();
+ };
+ $('lpLeaveList').onclick=e=>{const id=e.target.closest('[data-remove-leave]')?.dataset.removeLeave;if(id)remove(id);};
+ $('lpSuggestPreview').onclick=()=>{
+  const staff=records('staff'),start=$('lpSuggestStart').value,end=$('lpSuggestEnd').value,companyId=selectedCompany();
+  if(!companyId||!staff.length||!start||!end)return alert('Cadastre uma empresa, colaboradores e horários.');
+  const existing=records('shift'),proposal=[],counts=new Map(staff.map(s=>[s.id,existing.filter(x=>x.staffId===s.id&&x.date?.startsWith(monthKey())).length]));
+  for(let day=1;day<=daysInMonth();day++){
+   const date=monthKey()+'-'+String(day).padStart(2,'0');
+   if(existing.some(s=>s.companyId===companyId&&s.date===date))continue;
+   const candidates=staff.filter(s=>!s.unavailableDates?.includes(date)&&!leaves().some(l=>l.staffId===s.id&&l.date===date)&&
+     LifePlannerSchedules.validateSchedule([...existing,...proposal,{id:'preview',type:'shift',companyId,staffId:s.id,date,start,end}],staff).valid);
+   candidates.sort((a,b)=>(counts.get(a.id)||0)-(counts.get(b.id)||0));
+   if(!candidates.length)continue;
+   const person=candidates[0];proposal.push({id:uuid(),type:'shift',name:'Turno',companyId,staffId:person.id,date,start,end});counts.set(person.id,(counts.get(person.id)||0)+1);
+  }
+  $('lpSuggestResult').replaceChildren();
+  const info=document.createElement('p');info.textContent=proposal.length+' dias com sugestão para '+monthKey()+'. Distribuição preliminar, não considera todas as regras de descanso e jornada.';$('lpSuggestResult').append(info);
+  if(!proposal.length)return;
+  const preview=document.createElement('div');preview.textContent=proposal.map(s=>s.date+' · '+(staff.find(p=>p.id===s.staffId)?.name||'Colaborador')+' '+s.start+'–'+s.end).join(' | ');$('lpSuggestResult').append(preview);
+  const confirm=document.createElement('button');confirm.type='button';confirm.textContent='Salvar estas sugestões';confirm.onclick=()=>{
+   if(!window.confirm('Salvar '+proposal.length+' turnos sugeridos? Confira jornadas e folgas antes de confirmar.'))return;
+   const check=LifePlannerSchedules.validateSchedule([...records('shift'),...proposal],records('staff'));
+   if(!check.valid)return alert('As escalas mudaram. Revise a sugestão.');
+   proposal.forEach(s=>data.workspace.push({...s,updated:new Date().toISOString(),persisted:true}));save();$('lpSuggestResult').replaceChildren();renderCalendar();
+  };$('lpSuggestResult').append(confirm);
+ };
+
  const area=document.querySelector('[data-page="areas"]');
  if(area){
   const photos=document.createElement('section');photos.className='card wide hidden';photos.dataset.page='areas';
@@ -37,6 +102,7 @@ function start(){
  }
  $('lpShiftForm').onsubmit=e=>{
   e.preventDefault();const row={id:uuid(),type:'shift',name:'Turno',companyId:$('lpShiftCompany').value,staffId:$('lpShiftStaff').value,date:$('lpShiftDate').value,start:$('lpShiftStart').value,end:$('lpShiftEnd').value};
+  if(leaves().some(l=>l.staffId===row.staffId&&l.date===row.date))return alert('Colaborador com folga ou indisponibilidade nessa data.');
   const validation=LifePlannerSchedules.validateSchedule([...records('shift'),row],records('staff'));
   if(!validation.valid)return alert(validation.errors.map(x=>x.message).join('\n'));
   store(row);
@@ -54,7 +120,9 @@ function refresh(){
   const old=$('lpShiftStaff').value;
   $('lpShiftStaff').innerHTML=records('staff').map(r=>'<option value="'+safe(r.id)+'">'+safe(r.name)+'</option>').join('');
   if(old)$('lpShiftStaff').value=old;
+  if($('lpLeaveStaff'))$('lpLeaveStaff').innerHTML=records('staff').map(r=>'<option value="'+safe(r.id)+'">'+safe(r.name)+'</option>').join('');
   const names=new Map(records('staff').map(r=>[r.id,r.name]));
+  renderCalendar();
   $('lpShiftList').innerHTML=records('shift').sort((a,b)=>a.date.localeCompare(b.date)).map(r=>'<div class="item"><div class="content"><strong>'+safe(r.date)+' · '+safe(names.get(r.staffId)||'Colaborador removido')+'</strong><span>'+safe(r.start)+'–'+safe(r.end)+'</span></div><button type="button" class="alt" data-remove-shift="'+safe(r.id)+'">Excluir</button></div>').join('')||'<p class="muted">Nenhum turno cadastrado.</p>';
  }
  if($('lpAreaPhotos'))$('lpAreaPhotos').innerHTML=records('areaPhoto').map(r=>'<div class="item"><img alt="" width="90" src="'+safe(r.thumbnail)+'"><div class="content"><strong>'+safe(r.name)+'</strong><span>'+safe(r.area)+'</span></div><button type="button" class="alt" data-remove-photo="'+safe(r.id)+'">Excluir</button></div>').join('')||'<p class="muted">Nenhuma imagem cadastrada.</p>';
