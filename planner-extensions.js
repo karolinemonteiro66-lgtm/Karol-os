@@ -114,11 +114,11 @@ function start(){
   renderVision();
  }
 
- const area=document.querySelector('[data-page="areas"]');
- if(area){
+ const areaSection=document.querySelector('[data-page="areas"]');
+ if(areaSection){
   const photos=document.createElement('section');photos.className='card wide hidden';photos.dataset.page='areas';
   photos.innerHTML='<h2>Imagens de referência das minhas áreas</h2><p class="muted">Fotos compactadas e salvas junto aos dados do planner. Evite documentos sensíveis.</p><form id="lpAreaPhotoForm" class="fitform"><label>Área<select id="lpAreaPhotoArea"></select></label><label>Título<input id="lpAreaPhotoTitle" required maxlength="100"></label><label>Imagem<input id="lpAreaPhotoFile" type="file" accept="image/*" required></label><button>Guardar referência</button></form><div id="lpAreaPhotos"></div>';
-  area.parentElement.insertBefore(photos,area.nextSibling);
+  areaSection.parentElement.insertBefore(photos,areaSection.nextSibling);
   $('lpAreaPhotoArea').innerHTML=[...AREAS,'Matteo'].map(a=>'<option>'+safe(a)+'</option>').join('');
   $('lpAreaPhotoForm').onsubmit=async e=>{
    e.preventDefault();const file=$('lpAreaPhotoFile').files[0];if(!file||!file.type.startsWith('image/')||file.size>10*1024*1024)return alert('Escolha uma imagem de até 10 MB.');
