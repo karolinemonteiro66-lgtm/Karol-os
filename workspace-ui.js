@@ -348,6 +348,9 @@ function saveWorkspace(event) {
         !confirm('Este lançamento pertence a uma fatura passada ou com pagamento registrado. Confirma alterar apenas o vínculo da compra?')) return;
   }
   if (type === 'finance' && (!record.date || amountInCents(record.amount) <= 0)) return alert('Informe uma data e um valor positivo.');
+  if (type==='finance' && record.amountKind==='variable' && amountInCents(record.amount)>0) {
+    record.amountConfirmed = true;
+  }
   if (type==='finance' && current?.partialPayments?.length && (record.cardId || record.status==='Cancelada' ||
       amountInCents(record.amount)<current.partialPayments.reduce((sum,part)=>sum+amountInCents(part.amount),0))) {
     return alert('Este lançamento tem baixas parciais. Preserve o valor já realizado e a forma de pagamento.');
@@ -393,7 +396,7 @@ function saveWorkspace(event) {
     const parent = existing.series || existing.id;
     for (const row of futureFinanceRows(existing,parent)) {
       if (row.id!==record.id) Object.assign(row,{
-        name:next.name,category:next.category,amount:next.amount,updated:next.updated
+        name:next.name,category:next.category,...(next.nature==='Variável' ? {} : {amount:next.amount}),updated:next.updated
       });
     }
   }
@@ -406,8 +409,16 @@ function saveWorkspace(event) {
       const cycle = card && !installment ? financeCardCycle(purchaseDate,card) : null;
       const date = cycle?.due || occurrenceDate(record.date,record.cadence,index,card,Boolean(record.invoiceOverride));
       const occurrence = { ...next, id:`${record.id}:${index}`, date, series:record.id };
+      // Despesas mensais variáveis nunca herdam o valor da competência anterior.
+      // O valor do próximo mês fica pendente até ser informado pela usuária.
+      if (type==='finance' && record.cadence==='Mensal' && record.nature==='Variável' && !card) {
+        occurrence.amount = '';
+        occurrence.amountConfirmed = false;
+        occurrence.estimatedAmount = next.amount;
+        occurrence.amountKind = 'variable';
+      }
       if (type === 'finance') Object.assign(occurrence, {
-        status:'Prevista', realized:'', source:'', amount:installment ? portion(index) : next.amount,
+        status:'Prevista', realized:'', source:'', amount:(record.cadence==='Mensal' && record.nature==='Variável' && !card) ? '' : installment ? portion(index) : next.amount,
         ...(card ? {purchaseDate,invoiceOverride:'',invoiceClosing:cycle?.closing || ''} : {})
       });
       data.workspace.push(occurrence);

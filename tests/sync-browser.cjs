@@ -7,7 +7,7 @@ const path = require('node:path');
 
 async function startFixture(enableCloud = true) {
   const assets = new Set(['index.html','manifest.json','app.js','cloud.js','sync-model.js','pwa.js',
-    'pwa.css','sw.js','workspace-model.js','finance-view.js','workspace-ui.js','agenda-view.js','wishlist.js','planner-navigation.js','vendor/supabase.js','icons/karol-180.png','icons/karol-192.png','icons/karol-512.png']);
+    'pwa.css','sw.js','workspace-model.js','finance-view.js','workspace-ui.js','agenda-view.js','wishlist.js','schedule-rules.js','planner-extensions.js','planner-navigation.js','vendor/supabase.js','icons/karol-180.png','icons/karol-192.png','icons/karol-512.png']);
   const media = { '.html':'text/html', '.js':'text/javascript', '.json':'application/json',
     '.css':'text/css', '.png':'image/png' };
   let origin;
@@ -57,6 +57,7 @@ module.exports = {startFixture};
 if (require.main === module) (async () => {
   const db = await database();
   await db.exec(await fs.readFile(path.join(__dirname,'../supabase/03_workspace.sql'),'utf8'));
+  await db.exec(await fs.readFile(path.join(__dirname,'../supabase/04_workspace_extensions.sql'),'utf8'));
   await db.query('insert into public.karol_workspace_members values ($1)',[a]);
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox'] });
   const { server, origin, url } = await startFixture();
@@ -194,6 +195,7 @@ if (require.main === module) (async () => {
     await focus(other.page);
     await wait(other.page,()=>data.tasks.length===0);
     await one.page.evaluate(()=>{
+      data.workspace.push({id:'photo-area-sync-test',type:'areaPhoto',name:'Quarto Matteo',area:'Matteo',thumbnail:document.createElement('canvas').toDataURL('image/jpeg',.6)});
       data.workspace.push({id:'quick-finance-test',type:'finance',name:'Conta entre aparelhos',
         direction:'Despesa',status:'Prevista',amount:'25.00',date:today()});
       data.wishes.push({id:'photobetween',name:'Foto entre aparelhos',price:'10',
@@ -203,6 +205,9 @@ if (require.main === module) (async () => {
     await saved(one.page,'Sincronizado');
     await focus(two.page);
     await wait(two.page,()=>wishProducts().some(row=>row.id==='photobetween' && validWishThumbnail(row.thumbnail)));
+    await wait(two.page,()=>workspaceRecords('areaPhoto').some(row=>row.id==='photo-area-sync-test' && row.area==='Matteo' && validWishThumbnail(row.thumbnail)));
+    await two.page.reload();
+    await wait(two.page,()=>workspaceRecords('areaPhoto').some(row=>row.id==='photo-area-sync-test' && validWishThumbnail(row.thumbnail)));
     await two.page.locator('[data-tab="financas"]').click();
     await two.page.getByRole('checkbox',{name:'Marcar como paga: Conta entre aparelhos'}).click();
     await saved(two.page,'Sincronizado');
