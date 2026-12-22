@@ -24,11 +24,11 @@ function start(){
    let url=URL.createObjectURL(file);
    try{
     const image=new Image();image.src=url;await image.decode();
-    const canvas=document.createElement('canvas');const ratio=Math.min(1,640/Math.max(image.width,image.height));
+    const canvas=document.createElement('canvas');const ratio=Math.min(1,320/Math.max(image.width,image.height));
     canvas.width=Math.max(1,Math.round(image.width*ratio));canvas.height=Math.max(1,Math.round(image.height*ratio));
     const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
-    let encoded=canvas.toDataURL('image/jpeg',0.65);
-    if(encoded.length>90000)return alert('Imagem muito grande após compactação. Escolha outra imagem.');
+    let encoded=canvas.toDataURL('image/jpeg',0.55);
+    if(encoded.length>40000)return alert('Imagem muito grande após compactação. Escolha outra imagem.');
     store({id:uuid(),type:'areaPhoto',name:$('lpAreaPhotoTitle').value.trim(),area:$('lpAreaPhotoArea').value,thumbnail:encoded});
     e.target.reset();
    }catch{alert('Não foi possível ler a imagem.');}finally{URL.revokeObjectURL(url);}
