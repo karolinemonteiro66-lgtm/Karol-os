@@ -160,7 +160,7 @@ function wishLegacyStoreUrl(product) {
   if (!legacy) return '';
   try {
     const host = new URL(legacy).hostname.toLowerCase();
-    return /(^|\\.)(tiktok\\.com|shopee\\.com\\.br|shein\\.com|amazon\\.com\\.br|lojasrenner\\.com\\.br|magazineluiza\\.com\\.br|mercadolivre\\.com\\.br|meli\\.la|aliexpress\\.com)$/.test(host) ? legacy : '';
+    return /(^|\.)(tiktok\.com|shopee\.com\.br|shein\.com|amazon\.com\.br|lojasrenner\.com\.br|magazineluiza\.com\.br|mercadolivre\.com\.br|meli\.la|aliexpress\.com)$/.test(host) ? legacy : '';
   } catch { return ''; }
 }
 
