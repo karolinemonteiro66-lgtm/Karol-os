@@ -418,7 +418,7 @@ function saveWorkspace(event) {
         occurrence.amountKind = 'variable';
       }
       if (type === 'finance') Object.assign(occurrence, {
-        status:'Prevista', realized:'', source:'', amount:installment ? portion(index) : next.amount,
+        status:'Prevista', realized:'', source:'', amount:(record.cadence==='Mensal' && record.nature==='Variável' && !card) ? '' : installment ? portion(index) : next.amount,
         ...(card ? {purchaseDate,invoiceOverride:'',invoiceClosing:cycle?.closing || ''} : {})
       });
       data.workspace.push(occurrence);
