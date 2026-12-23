@@ -1,6 +1,6 @@
 // Altere a revisão em toda publicação que modificar arquivos do aplicativo.
 const prefix = `karol-os:${self.registration.scope}:`;
-const revision = '4.1.34-greeting-first';
+const revision = '4.1.35-cache-fix';
 const cacheName = prefix + revision;
 const scope = new URL(self.registration.scope);
 const shell = new URL('index.html', scope).href;
@@ -37,11 +37,22 @@ self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  const navigation = request.mode === 'navigate' &&
-    (url.href === scope.href || url.href === shell);
+  if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
+  const navigation = request.mode === 'navigate';
   if (!navigation && !assets.includes(url.href)) return;
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
-    return (await cache.match(navigation ? shell : request)) || fetch(request);
+    if (navigation) {
+      // HTML atualizado primeiro: evita que o usuário fique preso em versões antigas.
+      try {
+        const fresh = await fetch(request, {cache:'no-store'});
+        if (fresh.ok) {
+          await cache.put(shell, fresh.clone());
+          return fresh;
+        }
+      } catch (_) { /* Modo offline */ }
+      return (await cache.match(shell)) || Response.error();
+    }
+    return (await cache.match(request)) || fetch(request);
   })());
 });
