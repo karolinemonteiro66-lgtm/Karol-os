@@ -33,6 +33,13 @@ installButton.addEventListener('click', async () => {
 
 if ('serviceWorker' in navigator) {
   const serviceWorker = navigator.serviceWorker;
+  serviceWorker.addEventListener('controllerchange', () => {
+    // Uma recarga por aba quando a nova versão assumir o controle.
+    if (!sessionStorage.getItem('lp-sw-reloaded')) {
+      sessionStorage.setItem('lp-sw-reloaded', '1');
+      window.location.reload();
+    }
+  });
   serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(registration => {
     if (!registration) return;
     const checkForUpdate = () => {
