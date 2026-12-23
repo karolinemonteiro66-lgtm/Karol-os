@@ -1,6 +1,6 @@
 // Altere a revisão em toda publicação que modificar arquivos do aplicativo.
 const prefix = `karol-os:${self.registration.scope}:`;
-const revision = '4.1.29-health-matteo-separated';
+const revision = '4.1.30-mobile-cards';
 const cacheName = prefix + revision;
 const scope = new URL(self.registration.scope);
 const shell = new URL('index.html', scope).href;
