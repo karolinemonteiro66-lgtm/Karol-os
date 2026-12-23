@@ -38,12 +38,12 @@ const focus = page => locally(page,() => window.dispatchEvent(new Event('focus')
 const saved = (page, marker) => wait(page, selector => document.querySelector('#status').textContent.includes(selector),marker);
 const taskRow = (page,name) => page.locator('#tasks .item').filter({hasText:name});
 async function task(page,name) {
-  await page.locator('[data-tab="tarefas"]').click();
+  await page.evaluate(() => changeTab('tarefas'));
   await page.locator('#taskName').fill(name);
   await page.locator('#taskForm button').click();
 }
 async function edit(page,name,fields) {
-  await page.locator('[data-tab="tarefas"]').click();
+  await page.evaluate(() => changeTab('tarefas'));
   await taskRow(page,name).getByRole('button',{name:'Editar'}).click();
   for (const [field,value] of Object.entries(fields)) await page.locator('#'+field).fill(value);
   await page.locator('#editDialog button[type="submit"]').click();
@@ -126,7 +126,7 @@ if (require.main === module) (async () => {
     await wait(two.page,()=>data.tasks.some(task=>task.name==='Só local'));
     assert.equal(await two.page.locator('#cloudAccount').textContent(),'Conta Google · '+a+'@example.test');
     assert.match(await two.page.locator('#cloudLastCheck').textContent(),/Última leitura confirmada/);
-    await two.page.locator('[data-tab="backup"]').click();
+    await two.page.evaluate(() => changeTab('backup'));
     await two.page.locator('#cloudSyncNow').click();
     await saved(two.page,'Sincronizado');
     await wait(other.page,()=>data.tasks.length===0);
@@ -166,7 +166,7 @@ if (require.main === module) (async () => {
     await wait(one.page,()=>sync.queue.length===0);
     await focus(two.page);
     await wait(two.page,()=>data.tasks.some(task=>task.name==='Não fica bloqueada'));
-    await one.page.locator('[data-tab="backup"]').click();
+    await one.page.evaluate(() => changeTab('backup'));
     await one.page.locator('#syncConflicts summary').click();
     await one.page.getByRole('button',{name:'Usar versão sincronizada'}).click();
     await saved(one.page,'Sincronizado');
@@ -174,20 +174,20 @@ if (require.main === module) (async () => {
     // Exclusão e uma edição feita offline. O tombstone vence até revisão explícita.
     await net(one,false);
     await edit(one.page,'Nome remoto em disputa',{editName:'Edição durante exclusão'});
-    await two.page.locator('[data-tab="tarefas"]').click();
+    await two.page.evaluate(() => changeTab('tarefas'));
     await taskRow(two.page,'Nome remoto em disputa').getByRole('button',{name:'Excluir'}).click();
     await saved(two.page,'Sincronizado');
     await net(one,true);
     await saved(one.page,'para revisar');
     const deleted = (await role(db,a,db=>db.query("select payload from public.karol_records where record_id='old'"))).rows[0];
     assert.equal(deleted.payload,null);
-    await one.page.locator('[data-tab="backup"]').click();
+    await one.page.evaluate(() => changeTab('backup'));
     await one.page.locator('#syncConflicts summary').click();
     await one.page.getByRole('button',{name:'Usar versão sincronizada'}).click();
     await wait(one.page,()=>!data.tasks.some(task=>task.id==='old'));
     const late = await device(a,{events:[],tasks:[{id:'old',name:'Cópia anterior ao vínculo',date:'2026-12-04'}]});
     await saved(late.page,'para revisar');
-    await late.page.locator('[data-tab="backup"]').click();
+    await late.page.evaluate(() => changeTab('backup'));
     await late.page.locator('#syncConflicts summary').click();
     await late.page.getByRole('button',{name:'Usar versão sincronizada'}).click();
     await wait(late.page,()=>!data.tasks.some(task=>task.id==='old'));
@@ -208,7 +208,7 @@ if (require.main === module) (async () => {
     await wait(two.page,()=>workspaceRecords('areaPhoto').some(row=>row.id==='photo-area-sync-test' && row.area==='Matteo' && validWishThumbnail(row.thumbnail)));
     await two.page.reload();
     await wait(two.page,()=>workspaceRecords('areaPhoto').some(row=>row.id==='photo-area-sync-test' && validWishThumbnail(row.thumbnail)));
-    await two.page.locator('[data-tab="financas"]').click();
+    await two.page.evaluate(() => changeTab('financas'));
     await two.page.getByRole('checkbox',{name:'Marcar como paga: Conta entre aparelhos'}).click();
     await saved(two.page,'Sincronizado');
     await focus(one.page);
