@@ -54,7 +54,7 @@ $('plannerMenuItems').onclick = event=>{
 
 function updatePlannerNav() {
   for (const button of plannerNav.querySelectorAll('[data-goto],#plannerMore')) {
-    const active = button.dataset.goto===tab || button.id==='plannerMore' && !['inicio','calendario','financas'].includes(tab);
+    const active = button.dataset.goto===tab || button.id==='plannerMore' && false;
     if (active) button.setAttribute('aria-current','page');
     else button.removeAttribute('aria-current');
   }
