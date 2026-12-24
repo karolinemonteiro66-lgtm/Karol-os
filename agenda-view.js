@@ -50,8 +50,7 @@ function renderWeek(events) {
       ${event.description?`<small class="event-detail">${esc(event.description)}</small>`:''}</div>`).join('')}
       ${tasks.map(task=>`<div class="event">☐ ${esc(task.name)}</div>`).join('')}</div>`;
   });
-  $('week').innerHTML = compactWeek.matches ? [0,1].map(column=>
-    `<div class="week-column">${days.filter((_,index)=>index%2===column).join('')}</div>`).join('') : days.join('');
+  $('week').innerHTML = days.join('');
 }
 
 compactWeek.addEventListener('change',()=>renderWeek(homeAppointments().week));
