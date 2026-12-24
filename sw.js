@@ -1,6 +1,6 @@
 // Altere a revisão em toda publicação que modificar arquivos do aplicativo.
 const prefix = `karol-os:${self.registration.scope}:`;
-const revision = '4.1.51-work-card-links';
+const revision = '4.1.52-area-references';
 const cacheName = prefix + revision;
 const scope = new URL(self.registration.scope);
 const shell = new URL('index.html', scope).href;
