@@ -117,24 +117,23 @@ function start(){
  const areaSection=document.querySelector('[data-page="areas"]');
  if(areaSection){
   const photos=document.createElement('section');photos.className='card wide hidden';photos.dataset.page='areas';
-  photos.innerHTML='<h2>Imagens de referência das minhas áreas</h2><p class="muted">Fotos compactadas e salvas junto aos dados do planner. Evite documentos sensíveis.</p><form id="lpAreaPhotoForm" class="fitform"><label>Área<select id="lpAreaPhotoArea"></select></label><label>Título<input id="lpAreaPhotoTitle" required maxlength="100"></label><label>Imagem<input id="lpAreaPhotoFile" type="file" accept="image/*" required></label><button>Guardar referência</button></form><div id="lpAreaPhotos"></div>';
+  photos.innerHTML='<div class="lp-area-photo-heading"><div><h2>Referências da minha área</h2><p class="muted">Cada área mostra somente suas próprias referências.</p></div><button type="button" class="alt" id="lpAreaPhotoManage" aria-expanded="false">Gerenciar referências</button></div><div id="lpAreaPhotos"></div><div id="lpAreaPhotoEditor" hidden><form id="lpAreaPhotoForm" class="fitform"><input id="lpAreaPhotoEditId" type="hidden"><label>Título<input id="lpAreaPhotoTitle" required maxlength="100"></label><label>Imagem<input id="lpAreaPhotoFile" type="file" accept="image/*"></label><button id="lpAreaPhotoSubmit">Guardar referência</button><button type="button" class="alt" id="lpAreaPhotoCancel">Cancelar</button></form></div>';
   areaSection.parentElement.insertBefore(photos,areaSection.nextSibling);
-  $('lpAreaPhotoArea').innerHTML=[...new Set([...(typeof activeAreas==='function'?activeAreas():AREAS),'Matteo'])].map(a=>'<option>'+safe(a)+'</option>').join('');
+  const photoEditor=$('lpAreaPhotoEditor'),photoManager=$('lpAreaPhotoManage');
+  function closePhotoEditor(){photoEditor.hidden=true;$('lpAreaPhotoForm').reset();$('lpAreaPhotoEditId').value='';photoManager.setAttribute('aria-expanded','false');photoManager.textContent='Gerenciar referências';}
+  photoManager.onclick=()=>{const open=photoEditor.hidden;photoEditor.hidden=!open;photoManager.setAttribute('aria-expanded',String(open));photoManager.textContent=open?'Ocultar edição':'Gerenciar referências';if(open){$('lpAreaPhotoEditId').value='';$('lpAreaPhotoForm').reset();$('lpAreaPhotoSubmit').textContent='Adicionar referência';}};
+  $('lpAreaPhotoCancel').onclick=closePhotoEditor;
   $('lpAreaPhotoForm').onsubmit=async e=>{
-   e.preventDefault();const file=$('lpAreaPhotoFile').files[0];if(!file||!file.type.startsWith('image/')||file.size>10*1024*1024)return alert('Escolha uma imagem de até 10 MB.');
-   let url=URL.createObjectURL(file);
-   try{
-    const image=new Image();image.src=url;await image.decode();
-    const canvas=document.createElement('canvas');const ratio=Math.min(1,320/Math.max(image.width,image.height));
-    canvas.width=Math.max(1,Math.round(image.width*ratio));canvas.height=Math.max(1,Math.round(image.height*ratio));
-    const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
-    let encoded=canvas.toDataURL('image/jpeg',0.55);
-    if(encoded.length>40000)return alert('Imagem muito grande após compactação. Escolha outra imagem.');
-    store({id:uuid(),type:'areaPhoto',name:$('lpAreaPhotoTitle').value.trim(),area:$('lpAreaPhotoArea').value,thumbnail:encoded});
-    e.target.reset();window.lpRefreshVision?.();
-   }catch{alert('Não foi possível ler a imagem.');}finally{URL.revokeObjectURL(url);}
+   e.preventDefault();const editId=$('lpAreaPhotoEditId').value;const existing=editId?records('areaPhoto').find(x=>x.id===editId):null;
+   const file=$('lpAreaPhotoFile').files[0];if(!existing&&!file)return alert('Selecione uma imagem.');
+   if(file&&(!file.type.startsWith('image/')||file.size>10*1024*1024))return alert('Escolha uma imagem de até 10 MB.');
+   let encoded=existing?.thumbnail||'';
+   if(file){const url=URL.createObjectURL(file);try{const image=new Image();image.src=url;await image.decode();const canvas=document.createElement('canvas');const ratio=Math.min(1,320/Math.max(image.width,image.height));canvas.width=Math.max(1,Math.round(image.width*ratio));canvas.height=Math.max(1,Math.round(image.height*ratio));const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);encoded=canvas.toDataURL('image/jpeg',0.55);if(encoded.length>40000)return alert('Imagem muito grande após compactação. Escolha outra imagem.');}catch{return alert('Não foi possível ler a imagem.');}finally{URL.revokeObjectURL(url);}}
+   if(existing){existing.name=$('lpAreaPhotoTitle').value.trim();existing.thumbnail=encoded;existing.updated=new Date().toISOString();save();window.lpRefreshVision?.();}
+   else store({id:uuid(),type:'areaPhoto',name:$('lpAreaPhotoTitle').value.trim(),area:area,thumbnail:encoded});
+   closePhotoEditor();refresh();
   };
-  $('lpAreaPhotos').onclick=e=>{const id=e.target.closest('[data-remove-photo]')?.dataset.removePhoto;if(id)remove(id);};
+  $('lpAreaPhotos').onclick=e=>{const edit=e.target.closest('[data-edit-photo]')?.dataset.editPhoto;if(edit){const record=records('areaPhoto').find(x=>x.id===edit&&x.area===area);if(!record)return;photoEditor.hidden=false;photoManager.setAttribute('aria-expanded','true');photoManager.textContent='Ocultar edição';$('lpAreaPhotoEditId').value=record.id;$('lpAreaPhotoTitle').value=record.name;$('lpAreaPhotoFile').value='';$('lpAreaPhotoSubmit').textContent='Salvar alterações';photoEditor.scrollIntoView({behavior:'smooth',block:'nearest'});return;}const id=e.target.closest('[data-remove-photo]')?.dataset.removePhoto;if(id&&records('areaPhoto').some(x=>x.id===id&&x.area===area))remove(id);};
  }
  $('lpShiftForm').onsubmit=e=>{
   e.preventDefault();if(!staffFor($('lpShiftCompany').value).some(s=>s.id===$('lpShiftStaff').value))return alert('Selecione um colaborador vinculado à empresa.');const row={id:uuid(),type:'shift',name:'Turno',companyId:$('lpShiftCompany').value,staffId:$('lpShiftStaff').value,date:$('lpShiftDate').value,start:$('lpShiftStart').value,end:$('lpShiftEnd').value};
@@ -161,7 +160,7 @@ function refresh(){
   updateCalendar();
   $('lpShiftList').innerHTML=records('shift').sort((a,b)=>a.date.localeCompare(b.date)).map(r=>'<div class="item"><div class="content"><strong>'+safe(r.date)+' · '+safe(names.get(r.staffId)||'Colaborador removido')+'</strong><span>'+safe(r.start)+'–'+safe(r.end)+'</span></div><button type="button" class="alt" data-remove-shift="'+safe(r.id)+'">Excluir</button></div>').join('')||'<p class="muted">Nenhum turno cadastrado.</p>';
  }
- if($('lpAreaPhotos'))$('lpAreaPhotos').innerHTML=records('areaPhoto').map(r=>'<div class="item"><img alt="" width="90" src="'+safe(r.thumbnail)+'"><div class="content"><strong>'+safe(r.name)+'</strong><span>'+safe(r.area)+'</span></div><button type="button" class="alt" data-remove-photo="'+safe(r.id)+'">Excluir</button></div>').join('')||'<p class="muted">Nenhuma imagem cadastrada.</p>';
+ if($('lpAreaPhotos')){const own=records('areaPhoto').filter(r=>r.area===area);$('lpAreaPhotos').innerHTML=own.length?'<div class="lp-area-photo-count">'+own.length+' referência(s) nesta área</div><div class="lp-area-photo-gallery">'+own.map(r=>'<figure class="lp-area-photo-card"><img loading="lazy" alt="'+safe(r.name)+'" src="'+safe(r.thumbnail)+'"><figcaption>'+safe(r.name)+'</figcaption><div class="lp-photo-actions"><button type="button" class="alt" data-edit-photo="'+safe(r.id)+'">Editar</button><button type="button" class="alt" data-remove-photo="'+safe(r.id)+'">Excluir</button></div></figure>').join('')+'</div>':'<p class="muted">Nenhuma referência nesta área. Use “Gerenciar referências” para adicionar.</p>';}
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
 })();
