@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-27T16:59:26.958142+00:00",
+  "updated_at": "2026-12-27T22:55:58.482922+00:00",
   "topics": {
     "financeiro": [
       {
@@ -43,31 +43,25 @@
     ],
     "marketing": [
       {
-        "title": "Anúncios no ChatGPT ganham espaço no marketing digital - eMóbile",
-        "url": "https://news.google.com/rss/articles/CBMilAFBVV95cUxNVjZjUDB5OHN3aWxkdFM1S05BVmRJdnp3bUdBd29QZ1d0eThHNDF3TDlVNkh4XzZBNUp4NnBZSDBlUEZUTHBJTE5lX0tIWU9TdC1DX0poci1yUHFzRjFhaDF0ZzMyNVQwdVJ5OTFZSklURVdIVjlaMjItZ2V5MC1PaGh6eU1uTDRCVUFRV3dYckZNa0U4?oc=5",
-        "source": "eMóbile",
-        "published": "Tue, 22 Dec 2026 11:09:00 GMT"
-      },
-      {
-        "title": "Uso de IA no Brasil: país é o 3º no mundo em utilização de inteligência artificial - Confederação Nacional de Dirigentes Lojistas",
-        "url": "https://news.google.com/rss/articles/CBMisAFBVV95cUxQTkJNcE5ISFpzRVMtNnkzMUQ4d1c2SFI1dUJqQUYwYngzbVZpVXpHcHFSVnRYOVFGeEgtWnF1NEx4SU9kVEdxZTJVbkVsM2VRMlJYZDJ2QWx2ZjItV2NMcFUwSEptcHVkVzJUampuYUk4UlhLY2RVUktYSWVnNnRlclpydHBkYjQzSHBiUE9QTUJoYzkzaEJOTHJPS2Z5MjgxYnJUdzB4TTBQbk83RV9vRw?oc=5",
-        "source": "Confederação Nacional de Dirigentes Lojistas",
-        "published": "Sat, 26 Dec 2026 19:12:39 GMT"
+        "title": "Base em Daxing mostra como a China leva robôs e economia digital ao Brasil e à América Latina - Brasil de Fato",
+        "url": "https://news.google.com/rss/articles/CBMi0wFBVV95cUxOVEFLcDVDSVpES0NreTJNU2xqQkdSVHp2OW10NEozVHJJX3dqdmppbXFaajk1cmxsSVpCc1otT0pDV1FIRmphemQtaWw2bjR0OEZUQ3hiOEpNaHRjZmVELUNYSEJsYjVITmNubEtjdllteHpFVFlDUGh6Vnh1cTRqcVk5Znk2V0s2d0tBWnIxejdmUTJWQUtXRmNVb0F5Z0dDMEYzYjZ5amF1UFh3ZmN4WkhLdFR4UnVnTUhCaUNTUnRxZV9RVFI0MXV0OHdPRGtWNjZv?oc=5",
+        "source": "Brasil de Fato",
+        "published": "Tue, 22 Dec 2026 20:00:00 GMT"
       },
       {
         "title": "Empresa polonesa chega ao Brasil com investimento de R$ 15 milhões e mira prescrição de dermatologistas - Valor Econômico",
         "url": "https://news.google.com/rss/articles/CBMi_wFBVV95cUxObUpxdkVxRk5jRTBPNkNTaEN0LVdnekw4dXk1LTJjVFpVQ0oxa1VXaXZRUVM4YW96ZFQ3NXEzTWNjQmxWVEhSVGdzZ0lHQm5wb1h3Q19vZGFiNkVqb2hVY252SVFzbUxLdmdqMUU4NFdlWGVObTZZYXBaSmdOYkhrTXZZQkxnRHp2eE5EbUlfMEg3ODE1QmF0T2s1bUxvU3lGNnBnT0FnQ29tUDZ5YWtGcWhLZm9HbGNMYXp1cThLYUQ1UldRQXpnMjlySUZzVDRSNzRJNUx6aVpmemxaUWVha0NrTHdiTTdESUxZNFhVcjl2QTNBN3lMY1gzV3hhdzDSAY4CQVVfeXFMTl9vdGZaUXRQcjcxN1l5QVQxUFRLYUEyTVZvNmhOOWRmM2tRa2ZxZHBrdUpBSG9BY244Z2FnQXpodjU5RVpsOWx6d0Y3LXBxUjV5SUxpb2JjVGZQZ1VBRm5hd3V2d2RvRW9NWW50cjFsSHI5UFJnaHpIZWh4cFlwMFdVSldGMzdVOUdfZDlVb3dsajE2ZWwwaEtoZFktWVhDeW1YU082Q3NCYk1DV3pueXVuMVYybDRUdURPNzh5aFoycHpfMGMtOEdjSHo3VUhxTDN3djBfbTJfdUt1d2tYUHVta1FyRkE3VmRvc2lNbGpfcllRSHE0dDFubHBuYUV6ZXZ3bzhLNEZCTnhVdmVB?oc=5",
         "source": "Valor Econômico",
         "published": "Fri, 25 Dec 2026 11:00:00 GMT"
+      },
+      {
+        "title": "Uso de IA no Brasil: país é o 3º no mundo em utilização de inteligência artificial - Confederação Nacional de Dirigentes Lojistas",
+        "url": "https://news.google.com/rss/articles/CBMisAFBVV95cUxQTkJNcE5ISFpzRVMtNnkzMUQ4d1c2SFI1dUJqQUYwYngzbVZpVXpHcHFSVnRYOVFGeEgtWnF1NEx4SU9kVEdxZTJVbkVsM2VRMlJYZDJ2QWx2ZjItV2NMcFUwSEptcHVkVzJUampuYUk4UlhLY2RVUktYSWVnNnRlclpydHBkYjQzSHBiUE9QTUJoYzkzaEJOTHJPS2Z5MjgxYnJUdzB4TTBQbk83RV9vRw?oc=5",
+        "source": "Confederação Nacional de Dirigentes Lojistas",
+        "published": "Sat, 26 Dec 2026 19:12:39 GMT"
       }
     ],
     "ia": [
-      {
-        "title": "Juros alto nos EUA ameaça empresas de inteligência artificial - CNN Brasil",
-        "url": "https://news.google.com/rss/articles/CBMivAFBVV95cUxPZkZQb21DT0ZfRGlZalBTSlY2X3pPT25OS05QVi1VbFNiTzZIRUhRcWh3SDFuQ3ZXTVZ6YlktS3A2YkJyLTBwNXFySm9kbDhtNzI3Ml9HR1MtbjRZZEVtSUZGVy1wdUFRYVp2c2szTkNHZl92UWRKOGJKMHNQdktHRVVSRF9ZR2RvYjY2RGhVd19acUtNbVJaQ2UxeDVrZ0Zhd1ZHNnlBTEpTZkNXM3puc0ZLRi1jWk9oM2x6ZA?oc=5",
-        "source": "CNN Brasil",
-        "published": "Sun, 20 Dec 2026 18:20:07 GMT"
-      },
       {
         "title": "Banco do Brasil capacita mil sucessores de empresas familiares em inteligência artificial - Brasil Inovador",
         "url": "https://news.google.com/rss/articles/CBMivAFBVV95cUxPaWR3OGwwQm1uMXRmUzFRVEx1NGVUb2xqTXdxRXRjb2x4cHBUeDFfM2lmUURqS1BCWjlka2VONXctMnhSeHJDM0FXOEJwV1lfd2I2TVotbnhXdWNpZi1PNFJhSnZ3TnBXdHVUcFZSYS1UUldjdzdrdm94U2x5QTE3M3Jpa0FWQ3ZnWmVTZHJVb052QmJaNl8tSEVyS21xVk5aVWY0VHRXWmtQN0hxODhOM3V1Mi00UGQ4T3RMZw?oc=5",
@@ -79,6 +73,12 @@
         "url": "https://news.google.com/rss/articles/CBMiwwFBVV95cUxOaDNxTVVMejY2SE8xelZGMUNabHAwOEpoWjZFaWNnVTdlR2lFbXY2aGg3dzAwTXZPbHpHeW5UZG9sVEc0NGxFNmhpNVVZdVBsa1dJYTlqdGtTSDJDemxLei1Ic0NaaEU0NXhFOWZWQzRaM2YzYVN2ckpUSC0yZFB1VzJ6VXdnNWw4U2dKc1l3NllNR2IxemgyR0ZuT1JKay1GaFJlenNhZDJHMGFRb1o4bkRLTVZaQjVyakJhSF9rbGs3Rzg?oc=5",
         "source": "Times Brasil | CNBC",
         "published": "Tue, 22 Dec 2026 11:40:00 GMT"
+      },
+      {
+        "title": "Por que Brasil entrou na mira dos EUA por importação de chips de IA da Nvidia - BBC",
+        "url": "https://news.google.com/rss/articles/CBMiY0FVX3lxTFBKb1JHVFpQN3JacFZpUGF2Q19WZEZTcGp2MWRfVkMwSlRBR21felF6UHQtd2dKc3ZyYXVySTNnUkxsSlhUQk1XR1dxc2NGZjFaZHJhU3czX3Y0bGVZcEIyc1Rpd9IBaEFVX3lxTE5mMncwa0RxM0xTN1VsXzlqT0VtX3M2QnU2MTJLZ1g4dUhnUTRSSURWaTE4aHkxVXVtWWtIOVQ1Rm04U2xsdzVYMGF3SHdGT3FWc2FaWEZWWTEzR2VuSXBmZHU0dTZqMW50?oc=5",
+        "source": "BBC",
+        "published": "Tue, 22 Dec 2026 08:16:25 GMT"
       }
     ]
   }
