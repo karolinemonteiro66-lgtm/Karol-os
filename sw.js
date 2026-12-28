@@ -1,6 +1,6 @@
 // Altere a revisão em toda publicação que modificar arquivos do aplicativo.
 const prefix = `karol-os:${self.registration.scope}:`;
-const revision = '4.1.54-home-checklists';
+const revision = '4.1.55-checklist-management';
 const cacheName = prefix + revision;
 const scope = new URL(self.registration.scope);
 const shell = new URL('index.html', scope).href;

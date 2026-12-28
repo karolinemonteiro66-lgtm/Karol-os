@@ -105,6 +105,57 @@ async function fillWorkspace(page, selector, fields) {
     await matteoChecklist.locator('summary').click();
     assert.equal(await matteoChecklist.locator('input').isChecked(),true);
 
+    // Manage an existing checklist without recreating records or resetting dates.
+    const beforeGroup=await page.evaluate(()=>{
+      const repeat=data.dailyItems.find(row=>row.checklistName==='Matteo');
+      data.dailyOnce.push({id:'past-matteo-checklist',name:'Lembrete anterior',date:'2026-01-05',checkedDates:['2026-01-05'],checklistName:'Matteo'});
+      data.dailyItems.push({id:'legacy-checklist-item',name:'Lembrete legado',checkedDates:[today()]});
+      save();
+      return {id:repeat.id,checkedDates:repeat.checkedDates};
+    });
+    await matteoChecklist.locator('summary').click();
+    await matteoChecklist.getByRole('button',{name:'Gerenciar checklist Matteo'}).click();
+    assert.equal(await matteoChecklist.getAttribute('open'),null);
+    await page.locator('#dailyRenameName').fill('Casa');
+    await page.getByRole('button',{name:'Renomear checklist'}).click();
+    assert.match(await page.locator('#dailyManageMessage').textContent(),/Já existe/);
+    await page.locator('#dailyRenameName').fill('Rotina Matteo');
+    await page.getByRole('button',{name:'Renomear checklist'}).click();
+    assert.equal(await matteoChecklist.count(),0);
+    const renamed=page.locator('#dailyList details[data-group="Rotina Matteo"]');
+    assert.deepEqual(await page.evaluate(id=>{const row=data.dailyItems.find(x=>x.id===id);return {id:row.id,checkedDates:row.checkedDates}},beforeGroup.id),beforeGroup);
+    assert.equal(await page.evaluate(()=>data.dailyOnce.find(x=>x.id==='past-matteo-checklist').checklistName),'Rotina Matteo');
+    await renamed.getByRole('button',{name:'Gerenciar checklist Rotina Matteo'}).click();
+    await page.locator('#dailyAddToGroup').click();
+    assert.equal(await page.locator('#dailyGroup').inputValue(),'Rotina Matteo');
+    await page.locator('#dailyName').fill('Novo lembrete');
+    await page.locator('#dailyMode').selectOption('repeat');
+    await page.locator('#dailyForm button').click();
+    await page.locator('#dailyForm').waitFor({state:'hidden'});
+    assert.match(await renamed.locator('summary').textContent(),/1\/2/);
+    const casaRecord=await page.evaluate(()=>data.dailyOnce.find(row=>row.checklistName==='Casa'));
+    await casaChecklist.getByRole('button',{name:'Gerenciar checklist Casa'}).click();
+    await page.locator('#dailyMoveGroup').fill('Rotina Matteo');
+    await page.getByRole('button',{name:'Mover lembrete'}).click();
+    assert.equal(await casaChecklist.count(),0);
+    assert.deepEqual(await page.evaluate(id=>data.dailyOnce.find(row=>row.id===id),casaRecord.id),{...casaRecord,checklistName:'Rotina Matteo'});
+    const legacy=page.locator('#dailyList details[data-group="Meu checklist"]');
+    await legacy.getByRole('button',{name:'Gerenciar checklist Meu checklist'}).click();
+    await page.locator('#dailyRenameName').fill('Rotinas antigas');
+    await page.getByRole('button',{name:'Renomear checklist'}).click();
+    assert.equal(await page.evaluate(()=>data.dailyItems.find(x=>x.id==='legacy-checklist-item').checklistName),'Rotinas antigas');
+    const oldRoutines=page.locator('#dailyList details[data-group="Rotinas antigas"]');
+    await oldRoutines.getByRole('button',{name:'Gerenciar checklist Rotinas antigas'}).click();
+    page.once('dialog',dialog=>dialog.dismiss());
+    await page.locator('#dailyDeleteGroup').click();
+    assert.equal(await oldRoutines.count(),1);
+    page.once('dialog',dialog=>dialog.accept());
+    await page.locator('#dailyDeleteGroup').click();
+    assert.equal(await oldRoutines.count(),0);
+    assert.equal(await renamed.count(),1);
+    await page.reload();
+    assert.equal(await renamed.count(),1);
+
     await page.locator('[data-tab="areas"]').evaluate(node=>node.click());
     await page.locator('summary').filter({hasText:'Aguardando retorno'}).click();
     await fillWorkspace(page,'#workspaceFollow [data-workspace-action="create"]',{

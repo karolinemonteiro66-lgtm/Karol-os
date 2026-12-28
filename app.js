@@ -148,13 +148,64 @@ function renderWork(){
  $('workCompany').value=company;
  $('workCards').innerHTML=activeCompanies.map(c=>{let items=data.work.filter(x=>x.company===c.key&&!x.done);return `<button class="workcard ${company===c.key?'chosen':''}" data-company="${esc(c.key)}"><span class="workicon">${c.icon}</span><strong>${esc(c.name)}</strong><small>${esc(c.service||c.type||'')}</small><span class="workmeta">${items.length} pendência(s) →</span></button>`}).join('');$('workTitle').textContent=activeCompanies.find(x=>x.key===company)?.name||'Empresa';$('workDesc').textContent=activeCompanies.find(x=>x.key===company)?.service||activeCompanies.find(x=>x.key===company)?.type||'';let items=data.work.filter(x=>x.company===company).sort((a,b)=>Number(a.done)-Number(b.done)||(a.date||'9999').localeCompare(b.date||'9999'));$('workStats').innerHTML=`<span class="pill">${items.filter(x=>!x.done).length} abertas</span><span class="pill">${items.filter(x=>x.done).length} concluídas</span>`;$('workItems').innerHTML=items.map(x=>`<div class="workitem ${x.done?'done':''}"><div class="item"><input type="checkbox" ${x.done?'checked':''} data-work-action="toggle" data-id="${esc(x.id)}" aria-label="Concluir pendência"><div class="content"><strong>${esc(x.name)}</strong><span>${esc(x.type||'Pendência')}${x.date?' · '+esc(x.date.split('-').reverse().join('/')):''}${x.date&&x.date<today()&&!x.done?' · ATRASADA':''}</span>${x.detail?`<p class="workdetail">${esc(x.detail)}</p>`:''}</div><button class="alt" data-work-action="delete" data-id="${esc(x.id)}" aria-label="Excluir">×</button></div></div>`).join('')||'<p class="muted">Nenhuma pendência cadastrada. Seu painel já está pronto para começar.</p>'}
 
+const checklistGroupName=item=>typeof item.checklistName==='string'&&item.checklistName.trim()?item.checklistName:'Meu checklist';
+function checklistRecords(group){
+ return ['dailyItems','dailyOnce'].flatMap(collection=>data[collection].filter(record=>checklistGroupName(record)===group).map(record=>({collection,record})));
+}
+let dailyManageGroup=null;
+function openChecklistMenu(group){
+ const records=checklistRecords(group);if(!records.length)return;
+ dailyManageGroup=group;
+ $('dailyManageTitle').textContent=group;
+ $('dailyRenameName').value=group;
+ $('dailyMoveItem').replaceChildren(...records.map(({collection,record})=>new Option(record.name+(collection==='dailyOnce'?' · '+record.date.split('-').reverse().join('/'):' · Todos os dias')+(record.archived?' · Arquivado':''),JSON.stringify([collection,record.id]))));
+ $('dailyMoveGroup').value='';
+ $('dailyManageMessage').textContent='';
+ $('dailyManageDialog').showModal();
+}
+function checklistManageMessage(message){$('dailyManageMessage').textContent=message;}
+$('dailyManageClose').onclick=()=>$('dailyManageDialog').close();
+$('dailyRenameForm').onsubmit=e=>{
+ e.preventDefault();const name=$('dailyRenameName').value.trim(),group=dailyManageGroup,records=checklistRecords(group);
+ if(!name||!records.length)return;
+ if(name===group){$('dailyManageDialog').close();return;}
+ if(checklistRecords(name).length)return checklistManageMessage('Já existe um checklist com esse nome. Escolha outro ou mova os lembretes individualmente.');
+ for(const {record} of records)record.checklistName=name;
+ const panel=[...$('dailyList').querySelectorAll('details[data-group-kind="manual"]')].find(el=>el.dataset.group===group);
+ if(panel){panel.dataset.group=name;panel.dataset.groupKey='manual:'+name;}
+ $('dailyManageDialog').close();save();
+};
+$('dailyAddToGroup').onclick=()=>{
+ const group=dailyManageGroup;if(!checklistRecords(group).length)return;
+ $('dailyManageDialog').close();
+ $('dailyForm').hidden=false;document.querySelector('.lp-add-checklist')?.setAttribute('aria-expanded','true');
+ $('dailyGroup').value=group;$('dailyName').focus();$('dailyForm').scrollIntoView({block:'nearest'});
+};
+$('dailyMoveForm').onsubmit=e=>{
+ e.preventDefault();const group=$('dailyMoveGroup').value.trim();
+ if(!group)return;
+ if(group===dailyManageGroup)return checklistManageMessage('Escolha outro checklist.');
+ const entry=checklistRecords(dailyManageGroup).find(({collection,record})=>JSON.stringify([collection,record.id])===$('dailyMoveItem').value);
+ if(!entry)return checklistManageMessage('Este lembrete não está mais disponível.');
+ entry.record.checklistName=group;
+ $('dailyManageDialog').close();save();
+};
+$('dailyDeleteGroup').onclick=()=>{
+ const records=checklistRecords(dailyManageGroup);if(!records.length)return;
+ if(!confirm('Excluir o checklist "'+dailyManageGroup+'" e seus '+records.length+' lembrete(s), inclusive de outras datas e o histórico de conclusão?'))return;
+ for(const collection of ['dailyItems','dailyOnce']){
+   const ids=new Set(records.filter(entry=>entry.collection===collection).map(entry=>entry.record.id));
+   data[collection]=data[collection].filter(record=>!ids.has(record.id));
+ }
+ $('dailyManageDialog').close();save();
+};
 function renderChecklist(){
  const day=dailySelected, linked=workspaceChecklist(day), active=data.dailyItems.filter(x=>!x.archived),oneOff=data.dailyOnce.filter(x=>x.date===day),all=[...active,...oneOff],count=[...all,...linked].filter(x=>(x.checkedDates||[]).includes(day)).length;
  const totalItems=all.length+linked.length;
  $('dailyProgress').textContent=count+'/'+totalItems+' concluídos';$('dailyBar').style.width=(totalItems?count/totalItems*100:0)+'%';
- const groupNames=[...new Set([...active,...data.dailyOnce].map(item=>item.checklistName||'Meu checklist'))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+ const groupNames=[...new Set([...active,...data.dailyOnce].map(checklistGroupName))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
  $('dailyGroupNames').replaceChildren(...groupNames.map(name=>new Option(name,name)));
- const expanded=new Set([...$('dailyList').querySelectorAll('details[open]')].map(el=>el.dataset.group));
+ const expanded=new Set([...$('dailyList').querySelectorAll('details[open]')].map(el=>el.dataset.groupKey));
  $('dailyDate').value=day; $('dailyList').innerHTML=all.map(x=>`<div class="dailyrow"><label class="dailylabel"><input type="checkbox" data-daily-action="check" data-id="${esc(x.id)}" ${(x.checkedDates||[]).includes(day)?'checked':''}><span class="${(x.checkedDates||[]).includes(day)?'done':''}">${esc(x.name)}${x.date?' <small class="muted">· avulsa</small>':''}</span></label><button class="alt" data-daily-action="delete" data-id="${esc(x.id)}" aria-label="Remover item">×</button></div>`).join('')||'<p class="muted">Seu checklist ainda está vazio. Adicione suas rotinas uma única vez e marque-as a cada dia.</p>';
  if(linked.length){
    if(!all.length)$('dailyList').replaceChildren();
@@ -162,16 +213,22 @@ function renderChecklist(){
  }
  const list=$('dailyList'), nodes=[...list.querySelectorAll('.dailyrow')], groups=new Map();
  [...all,...linked].forEach((item,i)=>{
-   const name=i>=all.length?'Acompanhamentos':(item.checklistName||'Meu checklist');
-   if(!groups.has(name))groups.set(name,[]);
-   groups.get(name).push({item,node:nodes[i]});
+   const kind=i>=all.length?'linked':'manual',name=kind==='linked'?'Acompanhamentos':checklistGroupName(item),key=kind==='linked'?'linked':'manual:'+name;
+   if(!groups.has(key))groups.set(key,{name,kind,entries:[]});
+   groups.get(key).entries.push({item,node:nodes[i]});
  });
  if(groups.size){
    list.replaceChildren();
-   for(const [name,entries] of groups){
-     const details=document.createElement('details');details.className='workspace-entry';details.dataset.group=name;details.open=expanded.has(name);
+   for(const [key,{name,kind,entries}] of groups){
+     const details=document.createElement('details');details.className='workspace-entry daily-group';details.dataset.group=name;details.dataset.groupKind=kind;details.dataset.groupKey=key;details.open=expanded.has(key);
      const summary=document.createElement('summary');const done=entries.filter(({item})=>(item.checkedDates||[]).includes(day)).length;
-     summary.textContent=name+' · '+done+'/'+entries.length+' concluídos';details.append(summary);
+     const label=document.createElement('span');label.className='daily-group-title';label.textContent=name+' · '+done+'/'+entries.length+' concluídos';summary.append(label);
+     if(kind==='manual'){
+       const menu=document.createElement('button');menu.type='button';menu.className='alt daily-group-menu';menu.textContent='⋯';menu.setAttribute('aria-label','Gerenciar checklist '+name);menu.setAttribute('aria-haspopup','dialog');
+       menu.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();openChecklistMenu(name);});
+       summary.append(menu);
+     }
+     details.append(summary);
      for(const {node} of entries)if(node)details.append(node);
      list.append(details);
    }
