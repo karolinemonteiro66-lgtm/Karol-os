@@ -51,19 +51,21 @@ async function fillWorkspace(page, selector, fields) {
       save();
     },{later,near});
     assert.match(await page.locator('#week').textContent(),/Descrição da reunião/);
-    assert.equal(await page.locator('#week .week-column').count(),2);
-    assert.deepEqual(await page.locator('#week .week-column').evaluateAll(columns=>columns.map(column=>column.children.length)),[4,3]);
+    assert.equal(await page.locator('#week > .day').count(),7);
+    const columns=await page.locator('#week').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
+    assert.equal(columns,2);
+    const positions=await page.locator('#week > .day').evaluateAll(days=>days.map(el=>({x:el.getBoundingClientRect().x,y:el.getBoundingClientRect().y})));
+    assert.equal(positions[0].y,positions[1].y);
+    assert.ok(positions[1].x>positions[0].x);
+    assert.ok(positions[2].y>positions[0].y);
     await page.evaluate(()=>{
-      const tuesday = parse(iso(monday(anchor)));
+      const tuesday=parse(iso(monday(anchor)));
       tuesday.setDate(tuesday.getDate()+1);
       data.events.push({id:'tall-day',name:'Compromisso extenso '.repeat(20),date:iso(tuesday)});
       render();
     });
-    const spacing = await page.locator('#week .week-column').first().evaluate(column=>{
-      const [first, second] = column.children;
-      return second.getBoundingClientRect().top - first.getBoundingClientRect().bottom;
-    });
-    assert.equal(spacing,8);
+    const heights=await page.locator('#week > .day').evaluateAll(days=>days.map(el=>el.getBoundingClientRect().height));
+    assert.ok(Math.abs(heights[0]-heights[1])<1);
     await page.evaluate(()=>{data.events=data.events.filter(row=>row.id!=='tall-day');render();});
     assert.doesNotMatch(await page.locator('#priorities').textContent(),/Nesta semana/);
     assert.match(await page.locator('#priorities').textContent(),/Destaque futuro/);
