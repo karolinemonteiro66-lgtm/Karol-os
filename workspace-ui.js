@@ -772,7 +772,7 @@ function renderWorkspace() {
   const settings = workspaceRecords('workspaceSettings')[0] || {};
   $('workspaceFollow').closest('details').hidden = Boolean(settings.hideFollow);
   $('workspaceOpportunities').closest('details').hidden = Boolean(settings.hideOpportunities);
-  const open = new Set([...document.querySelectorAll('.workspace-entry[open]')].map(node => node.dataset.wsEntry));
+  const open = new Set([...document.querySelectorAll('.workspace-entry[data-ws-entry][open]')].map(node => node.dataset.wsEntry));
   if (tab==='areas' || tab==='trabalho') {
   const opportunities = workspaceRecords('opportunity').filter(row => !row.archived);
   if (tab==='areas') {
@@ -825,7 +825,7 @@ function renderWorkspace() {
       <p class="muted">Consultas, exames, vacinas e outros dados de saúde aguardam validação específica de segurança.</p>
       ${babyPlanningPanel()}`;
   }
-  for (const node of document.querySelectorAll('.workspace-entry')) node.open = open.has(node.dataset.wsEntry);
+  for (const node of document.querySelectorAll('.workspace-entry[data-ws-entry]')) node.open = open.has(node.dataset.wsEntry);
   renderWorkspaceReminders();
 }
 
