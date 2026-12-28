@@ -74,6 +74,36 @@ async function fillWorkspace(page, selector, fields) {
     assert.match(await page.locator('#week').textContent(),/Destaque futuro/);
     assert.doesNotMatch(await page.locator('#priorities').textContent(),/Destaque futuro/);
     await page.locator('#now').click();
+    await page.setViewportSize({width:1440,height:844});
+    assert.equal(await page.locator('#week').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),7);
+    await page.setViewportSize({width:390,height:844});
+
+    // Named groups hide their contents, preserve dates and completion, and survive reload.
+    for (const [group,name,mode] of [['Matteo','Separar enxoval','repeat'],['Casa','Organizar armário','once']]) {
+      await page.locator('.lp-add-checklist').click();
+      await page.locator('#dailyGroup').fill(group);
+      await page.locator('#dailyName').fill(name);
+      await page.locator('#dailyMode').selectOption(mode);
+      await page.locator('#dailyForm button').click();
+      await page.locator('#dailyForm').waitFor({state:'hidden'});
+    }
+    const matteoChecklist=page.locator('#dailyList details[data-group="Matteo"]');
+    const casaChecklist=page.locator('#dailyList details[data-group="Casa"]');
+    assert.equal(await matteoChecklist.locator('.dailyrow').isVisible(),false);
+    assert.equal(await casaChecklist.locator('.dailyrow').isVisible(),false);
+    assert.ok(await page.locator('#dailyGroupNames option[value="Matteo"]').count());
+    await matteoChecklist.locator('summary').click();
+    await matteoChecklist.locator('input').check();
+    assert.match(await matteoChecklist.locator('summary').textContent(),/1\/1/);
+    assert.equal(await casaChecklist.locator('.dailyrow').isVisible(),false);
+    await page.locator('#dailyTomorrow').click();
+    assert.equal(await casaChecklist.count(),0);
+    assert.equal(await matteoChecklist.locator('input').isChecked(),false);
+    await page.locator('#dailyToday').click();
+    await page.reload();
+    assert.equal(await matteoChecklist.locator('.dailyrow').isVisible(),false);
+    await matteoChecklist.locator('summary').click();
+    assert.equal(await matteoChecklist.locator('input').isChecked(),true);
 
     await page.locator('[data-tab="areas"]').evaluate(node=>node.click());
     await page.locator('summary').filter({hasText:'Aguardando retorno'}).click();
@@ -252,6 +282,10 @@ async function fillWorkspace(page, selector, fields) {
     assert.match(await page.locator('#areaItems').textContent(),/Consulta pessoal antiga/);
     assert.doesNotMatch(await page.locator('#workspaceBaby').textContent(),/Consulta pessoal antiga/);
     assert.equal(await page.locator('#eventArea option[value="Saúde & bebê"]').textContent(),'Saúde');
+    assert.equal(await page.locator('#workspaceBaby').isVisible(),false);
+    await page.locator('#areaButtons button').getByText('Matteo',{exact:true}).click();
+    assert.equal(await page.locator('#workspaceBaby').isVisible(),true);
+    assert.doesNotMatch(await page.locator('#areaItems').textContent(),/Consulta pessoal antiga/);
     await fillWorkspace(page,'#workspaceBaby [data-type="baby"][data-workspace-action="create"]',{
       name:'Item de enxoval de teste',category:'Enxoval',amount:'12.00',quantity:'2',bought:'1'
     });
@@ -264,7 +298,9 @@ async function fillWorkspace(page, selector, fields) {
     await page.locator('[data-tab="areas"]').evaluate(node=>node.click());
     assert.match(await page.locator('#workspaceBaby').textContent(),/Compromisso de teste do Matteo/);
     assert.equal(await page.evaluate(()=>data.events.filter(event=>event.name==='Compromisso de teste do Matteo').length),1);
+    await page.locator('#areaButtons button').getByText('Saúde',{exact:true}).click();
     assert.doesNotMatch(await page.locator('#areaItems').textContent(),/Compromisso de teste do Matteo/);
+    await page.locator('#areaButtons button').getByText('Matteo',{exact:true}).click();
     await page.locator('#workspaceBabyList').selectOption('Enxoval');
     await fillWorkspace(page,'#workspaceBaby [data-type="baby"][data-workspace-action="create"]',{
       name:'Item novo de enxoval',amount:'125.00'

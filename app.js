@@ -152,6 +152,8 @@ function renderChecklist(){
  const day=dailySelected, linked=workspaceChecklist(day), active=data.dailyItems.filter(x=>!x.archived),oneOff=data.dailyOnce.filter(x=>x.date===day),all=[...active,...oneOff],count=[...all,...linked].filter(x=>(x.checkedDates||[]).includes(day)).length;
  const totalItems=all.length+linked.length;
  $('dailyProgress').textContent=count+'/'+totalItems+' concluídos';$('dailyBar').style.width=(totalItems?count/totalItems*100:0)+'%';
+ const groupNames=[...new Set([...active,...data.dailyOnce].map(item=>item.checklistName||'Meu checklist'))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+ $('dailyGroupNames').replaceChildren(...groupNames.map(name=>new Option(name,name)));
  const expanded=new Set([...$('dailyList').querySelectorAll('details[open]')].map(el=>el.dataset.group));
  $('dailyDate').value=day; $('dailyList').innerHTML=all.map(x=>`<div class="dailyrow"><label class="dailylabel"><input type="checkbox" data-daily-action="check" data-id="${esc(x.id)}" ${(x.checkedDates||[]).includes(day)?'checked':''}><span class="${(x.checkedDates||[]).includes(day)?'done':''}">${esc(x.name)}${x.date?' <small class="muted">· avulsa</small>':''}</span></label><button class="alt" data-daily-action="delete" data-id="${esc(x.id)}" aria-label="Remover item">×</button></div>`).join('')||'<p class="muted">Seu checklist ainda está vazio. Adicione suas rotinas uma única vez e marque-as a cada dia.</p>';
  if(linked.length){
