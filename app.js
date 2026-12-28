@@ -152,10 +152,27 @@ function renderChecklist(){
  const day=dailySelected, linked=workspaceChecklist(day), active=data.dailyItems.filter(x=>!x.archived),oneOff=data.dailyOnce.filter(x=>x.date===day),all=[...active,...oneOff],count=[...all,...linked].filter(x=>(x.checkedDates||[]).includes(day)).length;
  const totalItems=all.length+linked.length;
  $('dailyProgress').textContent=count+'/'+totalItems+' concluídos';$('dailyBar').style.width=(totalItems?count/totalItems*100:0)+'%';
+ const expanded=new Set([...$('dailyList').querySelectorAll('details[open]')].map(el=>el.dataset.group));
  $('dailyDate').value=day; $('dailyList').innerHTML=all.map(x=>`<div class="dailyrow"><label class="dailylabel"><input type="checkbox" data-daily-action="check" data-id="${esc(x.id)}" ${(x.checkedDates||[]).includes(day)?'checked':''}><span class="${(x.checkedDates||[]).includes(day)?'done':''}">${esc(x.name)}${x.date?' <small class="muted">· avulsa</small>':''}</span></label><button class="alt" data-daily-action="delete" data-id="${esc(x.id)}" aria-label="Remover item">×</button></div>`).join('')||'<p class="muted">Seu checklist ainda está vazio. Adicione suas rotinas uma única vez e marque-as a cada dia.</p>';
  if(linked.length){
    if(!all.length)$('dailyList').replaceChildren();
    $('dailyList').insertAdjacentHTML('beforeend',linked.map(x=>`<div class="dailyrow"><label class="dailylabel"><input type="checkbox" data-workspace-checklist="${esc(x.id)}" ${(x.checkedDates||[]).includes(day)?'checked':''}>Cobrar · ${esc(x.name)}</label><button class="alt" data-record-open="${esc(x.id)}">Abrir</button></div>`).join(''));
+ }
+ const list=$('dailyList'), nodes=[...list.querySelectorAll('.dailyrow')], groups=new Map();
+ [...all,...linked].forEach((item,i)=>{
+   const name=i>=all.length?'Acompanhamentos':(item.checklistName||'Meu checklist');
+   if(!groups.has(name))groups.set(name,[]);
+   groups.get(name).push({item,node:nodes[i]});
+ });
+ if(groups.size){
+   list.replaceChildren();
+   for(const [name,entries] of groups){
+     const details=document.createElement('details');details.className='workspace-entry';details.dataset.group=name;details.open=expanded.has(name);
+     const summary=document.createElement('summary');const done=entries.filter(({item})=>(item.checkedDates||[]).includes(day)).length;
+     summary.textContent=name+' · '+done+'/'+entries.length+' concluídos';details.append(summary);
+     for(const {node} of entries)if(node)details.append(node);
+     list.append(details);
+   }
  }
 }
 
@@ -168,7 +185,7 @@ function renderFitness(){
 function renderProjects(){
  $('projectCards').innerHTML=data.projects.map(p=>{let steps=Array.isArray(p.steps)?p.steps:[],done=steps.filter(x=>x.done).length;return `<article class="projectcard"><div class="nav" style="justify-content:space-between"><h3>${esc(p.name)}</h3><button class="alt" data-project-delete="${esc(p.id)}" aria-label="Excluir projeto">×</button></div>${p.desc?`<p class="muted">${esc(p.desc)}</p>`:''}<span class="pill">${done}/${steps.length} etapas</span><div class="progress-track"><div class="progress-fill" style="width:${steps.length?100*done/steps.length:0}%"></div></div>${steps.map(st=>`<label class="projectstep"><input type="checkbox" data-project-step="${esc(p.id)}" data-step-id="${esc(st.id)}" ${st.done?'checked':''}><span class="${st.done?'done':''}">${esc(st.name)}</span></label>`).join('')}<form class="stepform" data-step-form="${esc(p.id)}"><input name="step" maxlength="120" placeholder="Nova etapa..." required><button class="alt">Adicionar etapa</button></form></article>`}).join('')||'<p class="muted">Seus projetos aparecerão aqui. Crie o primeiro quando quiser.</p>';
 }
-$('dailyForm').onsubmit=e=>{e.preventDefault();let name=$('dailyName').value.trim();if(!name)return;let item={id:uid(),name,checkedDates:[]};if($('dailyMode').value==='once'){item.date=dailySelected;data.dailyOnce.push(item)}else data.dailyItems.push(item);e.target.reset();save()};
+$('dailyForm').onsubmit=e=>{e.preventDefault();let name=$('dailyName').value.trim();if(!name)return;let item={id:uid(),name,checkedDates:[],checklistName:($('dailyGroup')?.value.trim()||'Meu checklist')};if($('dailyMode').value==='once'){item.date=dailySelected;data.dailyOnce.push(item)}else data.dailyItems.push(item);e.target.reset();save()};
 $('dailyDate').onchange=e=>{dailySelected=e.target.value||today();render()};
 for(const [id,offset] of [['dailyYesterday',-1],['dailyTomorrow',1]])$(id).onclick=()=>{let d=parse(dailySelected);d.setDate(d.getDate()+offset);dailySelected=iso(d);render()};
 $('dailyToday').onclick=()=>{dailySelected=today();render()};
