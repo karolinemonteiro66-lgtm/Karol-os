@@ -20,7 +20,12 @@ function appointmentSections(events, currentStart, shownStart, now, horizon) {
 function homeAppointments() {
   const horizon = parse(today());
   horizon.setDate(horizon.getDate() + 30);
-  return appointmentSections(calendarEvents(), iso(monday(parse(today()))), iso(monday(anchor)), today(), iso(horizon));
+  const sections = appointmentSections(calendarEvents(), iso(monday(parse(today()))), iso(monday(anchor)), today(), iso(horizon));
+  // Mais adiante é a lista de compromissos. Vencimentos e recebimentos
+  // financeiros continuam no calendário e em Finanças, sem ocupar essa lista.
+  const financialIds = new Set(workspaceRecords('finance').map(record=>record.id));
+  sections.later = sections.later.filter(event=>!event.workspaceId || !financialIds.has(event.workspaceId));
+  return sections;
 }
 
 function calendarEvents() {

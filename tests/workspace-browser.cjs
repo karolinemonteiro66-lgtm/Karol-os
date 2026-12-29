@@ -78,8 +78,32 @@ async function fillWorkspace(page, selector, fields) {
     assert.doesNotMatch(await page.locator('#priorities').textContent(),/Nesta semana/);
     assert.match(await page.locator('#priorities').textContent(),/Destaque futuro/);
     assert.match(await page.locator('#upcoming').textContent(),/Futuro normal/);
+    // Mais adiante: exclui somente os vencimentos financeiros gerados, não
+    // compromissos manuais da mesma área nem retornos reais do workspace.
+    await page.evaluate(({near,later})=>{
+      const finance=(id,name,date,direction)=>({id,name,date,direction,type:'finance',status:'Prevista',amount:'30'});
+      data.workspace.push(
+        finance('test-later-fin-expense','Despesa automática futura',later,'Despesa'),
+        finance('test-later-fin-receipt','Receita automática futura',later,'Receita'),
+        finance('test-later-fin-week','Conta automática na semana',near,'Despesa'),
+        {id:'test-later-follow',type:'follow',name:'Compromisso de retorno futuro',status:'Pendente',date:later,followDate:later,area:'Negócios'});
+      data.events.push({id:'test-later-manual-fin',name:'Reunião financeira marcada',area:'Finanças',date:later});
+      render();
+    },{near,later});
+    const upcoming = await page.locator('#upcoming').textContent();
+    assert.match(upcoming,/Reunião financeira marcada/);
+    assert.match(upcoming,/Compromisso de retorno futuro/);
+    assert.doesNotMatch(upcoming,/Despesa automática futura|Receita automática futura/);
+    assert.match(await page.locator('#week').textContent(),/Conta automática na semana/);
     await page.locator('#next').click();
     assert.match(await page.locator('#week').textContent(),/Destaque futuro/);
+    assert.match(await page.locator('#week').textContent(),/Despesa automática futura/);
+    assert.match(await page.locator('#week').textContent(),/Receita automática futura/);
+    await page.evaluate(()=>{
+      data.workspace=data.workspace.filter(row=>!row.id.startsWith('test-later-'));
+      data.events=data.events.filter(row=>row.id!=='test-later-manual-fin');
+      render();
+    });
     assert.doesNotMatch(await page.locator('#priorities').textContent(),/Destaque futuro/);
     await page.locator('#now').click();
     await page.setViewportSize({width:1440,height:844});
