@@ -1,3 +1,20 @@
+// Parcelamento usa a série existente e seu índice oficial, nunca a descrição.
+function financeInstallment(row) {
+  const total = Number(row.occurrences);
+  if (row.type!=='finance' || row.cadence!=='Parcelada' || !Number.isInteger(total) || total<=1) return null;
+  if (!row.series) return {current:1,total};
+  const prefix = row.series+':';
+  const suffix = String(row.id||'').startsWith(prefix) ? row.id.slice(prefix.length) : '';
+  if (!/^[0-9]+$/.test(suffix)) return null;
+  const current = Number(suffix)+1;
+  return Number.isInteger(current) && current>=1 && current<=total ? {current,total} : null;
+}
+
+function financeInstallmentBadge(row) {
+  const part = financeInstallment(row);
+  return part ? `<span class="finance-installment-badge" aria-label="Parcela ${part.current} de ${part.total}">${part.current}/${part.total}</span>` : '';
+}
+
 function remainingFinanceAmount(row) {
   return Math.max(0,amountInCents(row.amount)-(row.partialPayments || [])
     .reduce((sum,part)=>sum+amountInCents(part.amount),0));
@@ -113,8 +130,11 @@ function renderFinanceInvoices(invoices, cards, month) {
   const byCard = new Map(cards.map(card=>[card.id,card]));
   const due = invoices.filter(invoice=>invoice.date.startsWith(month) ||
     invoice.payments.some(payment=>payment.realized?.startsWith(month)));
+  const sums = due.reduce((total,invoice)=>({billed:total.billed+invoice.total,paid:total.paid+invoice.paid,open:total.open+Math.max(0,invoice.total-invoice.paid)}),{billed:0,paid:0,open:0});
   return `<section class="workspace-panel"><h3>Faturas do mês</h3>
     <p class="muted">As compras aparecem na fatura. O pagamento entra no saldo diário.</p>
+    <section class="finance-list-total finance-invoice-total" aria-label="Total das faturas exibidas"><div><span>Total das faturas exibidas</span><strong data-finance-invoice-total>${money(sums.billed)}</strong></div>
+      <div><span>Pago</span><strong data-finance-invoice-paid>${money(sums.paid)}</strong></div><div><span>Em aberto</span><strong data-finance-invoice-open>${money(sums.open)}</strong></div></section>
     ${due.map(invoice=>{
       const card = byCard.get(invoice.cardId);
       const pending = Math.max(0,invoice.total-invoice.paid);
@@ -128,7 +148,7 @@ function renderFinanceInvoices(invoices, cards, month) {
       <strong>${esc(title)} · ${esc(parse(invoice.date).toLocaleDateString('pt-BR',{month:'long',year:'numeric'}))}</strong>
       <small>${status} · Total ${money(invoice.total)} · Pago ${money(invoice.paid)} · Em aberto ${money(pending)}</small>
       <small>${closing ? 'Fecha ' + esc(fmt(parse(closing))) + ' · ' : ''}Vence ${esc(fmt(parse(invoice.date)))}</small></summary>
-      <ul>${invoice.charges.map(row=>`<li>${esc(row.name)} · ${money(amountInCents(row.amount)*(row.cardRefund?-1:1))}
+      <ul>${invoice.charges.map(row=>`<li${financeInstallment(row)?' class="finance-installment-row"':''}>${esc(row.name)} ${financeInstallmentBadge(row)} · ${money(amountInCents(row.amount)*(row.cardRefund?-1:1))}
       ${row.purchaseDate?' · Compra em '+esc(fmt(parse(row.purchaseDate))):''} ${workspaceButton('Editar','edit',row.id)}</li>`).join('')}
       ${invoice.payments.map(row=>`<li>Pagamento em ${esc(fmt(parse(row.realized)))} · ${money(amountInCents(row.amount))}
       ${row.quickInvoice?workspaceButton('Desfazer pagamento rápido','undoInvoice',row.id):''}</li>`).join('')}</ul>

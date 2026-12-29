@@ -274,7 +274,33 @@ async function fillWorkspace(page, selector, fields) {
       const metrics=await page.locator('.finance-origin-summary .finance-detail > div').evaluateAll(cards=>cards.map(el=>({top:el.getBoundingClientRect().top,valueBottom:el.querySelector('strong').getBoundingClientRect().bottom})));
       for(const a of metrics)for(const b of metrics)if(Math.abs(a.top-b.top)<1)assert.ok(Math.abs(a.valueBottom-b.valueBottom)<1,'valores do resumo na mesma base');
     }
-    await page.evaluate(()=>{data.workspace=data.workspace.filter(row=>!row.id.startsWith('layout-align-'));financeMonth='';renderWorkspace();});
+    await page.evaluate(()=>{
+      const date=today(),cardId='layout-align-install-card',base={type:'finance',direction:'Despesa',status:'Prevista',nature:'Variável',date,cardId,amount:'10'};
+      data.workspace.push({id:cardId,type:'card',name:'Cartão de teste de layout'},
+        {...base,id:'layout-align-install-first',name:'Parcelada 1',cadence:'Parcelada',occurrences:4},
+        {...base,id:'layout-align-install-next:1',name:'Parcelada 2',series:'layout-align-install-next',cadence:'Parcelada',occurrences:6},
+        {...base,id:'layout-align-install-single',name:'Compra única',cadence:'Única',occurrences:1});
+      financeSection='expenses';financeStatus='';renderWorkspace();
+    });
+    const installmentGroup=page.locator('details[data-ws-entry^="card-group:layout-align-install-card:"]');
+    await installmentGroup.evaluate(el=>el.open=true);
+    const firstInstall=page.locator('details[data-ws-entry="layout-align-install-first"]'),nextInstall=page.locator('details[data-ws-entry="layout-align-install-next:1"]'),singleInstall=page.locator('details[data-ws-entry="layout-align-install-single"]');
+    assert.equal(await firstInstall.locator('.finance-installment-badge').textContent(),'1/4');
+    assert.equal(await nextInstall.locator('.finance-installment-badge').textContent(),'2/6');
+    assert.equal(await singleInstall.locator('.finance-installment-badge').count(),0);
+    const listTotal=page.locator('[data-finance-list-total]');
+    for(const width of [390,768,1440]) {
+      await page.setViewportSize({width,height:844});
+      assert.equal(await listTotal.isVisible(),true);
+      assert.ok(await page.locator('.finance-list-total').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'total de despesas sem estouro em '+width);
+      const colors=await Promise.all([firstInstall,nextInstall,singleInstall].map(entry=>entry.evaluate(el=>getComputedStyle(el.closest('li')).backgroundColor)));
+      assert.equal(colors[0],colors[1],'parceladas usam mesmo tom');
+      assert.notEqual(colors[0],colors[2],'parceladas distinguem-se da compra única em '+width);
+      for(const entry of [firstInstall,nextInstall]) assert.ok(await entry.locator('.finance-installment-badge').isVisible(),'badge visível em '+width);
+    }
+    await page.evaluate(()=>{financeSection='income';renderWorkspace();});
+    assert.equal(await listTotal.isVisible(),true);
+    await page.evaluate(()=>{financeSection='overview';data.workspace=data.workspace.filter(row=>!row.id.startsWith('layout-align-'));financeMonth='';renderWorkspace();});
     await page.setViewportSize({width:390,height:844});
     for (const [direction,title] of [['Receita','Receita'],['Despesa','Despesa']]) {
       await page.locator(`[data-finance-add="${direction}"]`).click();

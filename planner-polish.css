@@ -160,3 +160,17 @@ main .lp-calendar-day,main .calday,main .day {border-radius:12px}
 main :is(#lpLeaveList,#lpShiftList) {display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 main #workspaceCompanyDetails > :is(button,.workspace-entry) + .workspace-entry,
 main #workspaceBabyBody > :is(button,.item) + .item {margin-block-start:10px}
+
+/* Total compacto dos lançamentos efetivamente exibidos, sem duplicar faturas. */
+main .finance-list-total {display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:12px 0;padding:13px 16px;border:1px solid var(--lp-edge);border-radius:14px;background:var(--lp-soft);min-width:0}
+main .finance-list-total div {display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 12px;min-width:0}
+main .finance-list-total div > span {font-weight:650;color:var(--lp-text)}
+main .finance-list-total div > strong {font-size:clamp(1.15rem,2vw,1.45rem);color:var(--lp-deep);overflow-wrap:anywhere}
+main .finance-list-total > small {display:block;color:#536c61;line-height:1.45}
+main .finance-invoice-total {gap:10px}
+
+/* Parceladas têm indicação de progresso e tom quente; compras únicas mantêm o verde. */
+main .finance-installment-badge {display:inline-block;vertical-align:middle;margin-inline-start:6px;padding:2px 7px;font-size:11px;font-weight:750;line-height:1.4;border-radius:10px;background:#f1e5c0;color:#78581f;border:1px solid #dfcb91;white-space:nowrap}
+main .workspace-entry.finance-installment-entry,
+main :is(.finance-origin-summary,.finance-agenda,.finance-fold) li:has(> .finance-row-name > .finance-installment-entry),
+main .finance-invoice-row li.finance-installment-row {background:#f9f4e6;border-color:#e8d8ac}
