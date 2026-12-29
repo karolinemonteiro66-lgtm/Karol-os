@@ -290,6 +290,7 @@ function saveWorkspace(event) {
   const current = existing && data.workspace.find(record => record.id === existing.id);
   if (existing && !current && existing.persisted) return alert('Este registro foi removido em outro aparelho.');
   const record = { ...seed, ...existing, id: existing?.id || spec.fixed || uid(), type, persisted:true };
+  if(type==='workspaceSettings' && current?.financeResponsibility) record.financeResponsibility=current.financeResponsibility;
   for (const input of [field('name','Nome'), ...spec.fields]) {
     if (!form.has(input.key) && input.kind !== 'checkbox') continue;
     record[input.key] = input.kind === 'checkbox' ? form.has(input.key) : String(form.get(input.key)).trim();
@@ -477,8 +478,9 @@ function workspaceEntry(record) {
   if (record.type === 'baby' && ['Enxoval','Quarto','Chá de bebê'].includes(record.category)) controls.push(['Vincular ao financeiro','toFinance']);
   const link = safeStoreUrl(record.url);
   const installment = financeInstallment(record);
-  return `<details class="workspace-entry${installment?' finance-installment-entry':''}" data-ws-entry="${esc(record.id)}"><summary><strong>${esc(record.name)}</strong>${financeInstallmentBadge(record)}
+  return `<details class="workspace-entry${installment?' finance-installment-entry':''}" data-ws-entry="${esc(record.id)}"><summary><strong>${esc(record.name)}</strong>${financeInstallmentBadge(record)}${financeResponsibilityTag(record)}
     <small>${workspaceSummary(record).filter(Boolean).map(esc).join(' · ')}</small></summary>
+    ${financeResponsibilityControls(record)}
     ${spec.fields.filter(input => !['checkbox','money','url'].includes(input.kind) && record[input.key])
       .map(input => `<p><strong>${esc(input.label)}</strong> · ${esc(input.key === 'area' ? areaLabel(record[input.key]) : record[input.key])}</p>`).join('')}
     ${link ? `<p><a href="${esc(link)}" target="_blank" rel="noreferrer noopener">Abrir referência</a></p>` : ''}
@@ -614,7 +616,7 @@ function financeTransactions(rows,income,cards=[],invoices=[]) {
   const cardNames = new Map(cards.map(card=>[card.id,card.name]));
   const grouped = new Map();
   const standalone = [];
-  for (const row of rows.filter(row=>Boolean(row.archived)===workspaceHidden.has('finance')).sort(order[financeOrder])) {
+  for (const row of rows.filter(row=>Boolean(row.archived)===workspaceHidden.has('finance')&&(income||financeResponsibilityFilterMatches(row))).sort(order[financeOrder])) {
     if (!income && row.cardId) {
       // A compra conserva seu status original; quem determina a pendência é a fatura.
       // Faturas quitadas ou sem saldo são consultadas exclusivamente em Cartões.
@@ -644,7 +646,7 @@ function financeTransactions(rows,income,cards=[],invoices=[]) {
   const pendingEstimates = standalone.filter(row=>row.status!=='Cancelada' && row.amountKind==='variable' && !row.amountConfirmed && (row.amount==='' || row.amount==null));
   const estimated = pendingEstimates.reduce((sum,row)=>sum+amountInCents(row.estimatedAmount),0);
   const totalCard = `<section class="finance-list-total" aria-label="Total dos lançamentos exibidos"><div><span>Total de ${income?'receitas':'despesas'}</span><strong data-finance-list-total>${money(total)}</strong></div>
-    <small>Valores do período e filtro selecionados. ${income?'':'Cartões pelo saldo em aberto. '}Cancelamentos e estimativas sem valor confirmado não entram no total.${estimated ? ' Estimativa adicional: '+money(estimated)+'.' : ''}</small></section>`;
+    <small>Valores do período e filtro selecionados. ${income?'':'Cartões pelo saldo integral em aberto, inclusive ao filtrar responsabilidade. '}Cancelamentos e estimativas sem valor confirmado não entram no total.${estimated ? ' Estimativa adicional: '+money(estimated)+'.' : ''}</small></section>`;
   const fixedGroup = fixedItems.length ? `<details class="finance-fold workspace-entry" data-ws-entry="expenses-fixed" open><summary>Despesas fixas · ${money(financeTransactionTotal(fixedItems))} · ${fixedItems.length} lançamento(s)</summary><ul>${fixedItems.map(item=>`<li>${financeCheck(item.row)}<div class="finance-row-name">${workspaceEntry(item.row)}</div><strong>${financeExpenseValue(item.row)}</strong></li>`).join('')}</ul></details>` : '';
   return `<h3>${income?'Receitas':'Despesas'}</h3><div class="rowbtn">
     ${workspaceButton(income?'Nova receita':'Nova despesa','create','','finance')}
@@ -653,8 +655,9 @@ function financeTransactions(rows,income,cards=[],invoices=[]) {
     <label>Situação<select id="financeStatus">${[['','Todas'],['Prevista','Pendentes'],['Realizada',income?'Recebidas':'Pagas'],
       ['late','Atrasadas'],['soon','Próximas do vencimento']].map(([key,label])=>`<option value="${key}" ${financeStatus===key?'selected':''}>${label}</option>`).join('')}</select></label>
     <label>Ordenar por<select id="financeOrder">${[['date','Data'],['value','Valor'],['category','Categoria']]
-      .map(([key,label])=>`<option value="${key}" ${financeOrder===key?'selected':''}>${label}</option>`).join('')}</select></label></div>
+      .map(([key,label])=>`<option value="${key}" ${financeOrder===key?'selected':''}>${label}</option>`).join('')}</select></label>${income||(financeMonth||today().slice(0,7))<'2027-01'?'':financeResponsibilityFilterMarkup()}</div>
     ${totalCard}
+    ${income?'':financeResponsibilityToggleMarkup()+((financeMonth||today().slice(0,7))>='2027-01'?financeResponsibilitySummaryMarkup(items.flatMap(item=>item.kind==='single'?[item.row]:item.group.rows),{title:'Minha parte dos lançamentos exibidos'}):'')}
     ${income?'':'<p class="muted">Aqui aparecem apenas faturas de cartão em aberto. Consulte as faturas pagas na aba Cartões.</p>'}
     ${fixedGroup}<div class="finance-agenda"><ul>${otherItems.map(item=>item.kind==='single'
       ? `<li>${financeCheck(item.row)}<div class="finance-row-name">${workspaceEntry(item.row)}</div><strong>${financeExpenseValue(item.row)}</strong></li>`
@@ -759,7 +762,7 @@ function financePanel() {
     const income = financeSection === 'income';
     return nav + monthPicker + financeTransactions(rows.filter(row=>income ? row.direction==='Receita' : row.direction!=='Receita'),income,cards,invoices);
   }
-  if (financeSection === 'cards') return nav + monthPicker + financeCardOverview(cards,invoices,month) + renderFinanceInvoices(invoices,cards,month) +
+  if (financeSection === 'cards') return nav + monthPicker + financeResponsibilityToggleMarkup() + financeCardOverview(cards,invoices,month) + renderFinanceInvoices(invoices,cards,month) +
     `<div class="rowbtn">${workspaceButton('Cadastrar novo cartão','create','','card')}</div>
     <details><summary>Gerenciar cartões cadastrados</summary>${workspacePanel('card',{hideCreate:true})}</details>
     ${financeAudit(ledger,invoices,cards)}`;
@@ -830,6 +833,7 @@ function financePanel() {
     <button type="button" data-finance-add="Receita">Nova receita</button>
     <button type="button" class="alt" data-finance-add="Despesa">Nova despesa</button></div>
     <h3>Visão geral do mês</h3>${monthPicker}
+    ${financeResponsibilityOverview(month,ledger)}
     <div class="finance-snapshot">
       <div class="finance-balance">
         ${figure('Saldo projetado no fim do mês',totals.projected)}
@@ -975,6 +979,8 @@ function projectToFinance(source, mode) {
 }
 
 async function workspaceClick(event) {
+  const responsibility=event.target.closest('[data-finance-resp-action]');
+  if(responsibility){event.preventDefault();return financeResponsibilityAction(responsibility);}
   if (event.target.closest('[data-matteo-calendar]')) {
     changeTab('calendario');
     $('eventArea').value = 'Matteo';
@@ -1211,6 +1217,7 @@ document.addEventListener('change',event => {
   if (node.dataset.payInvoice && node.checked) return settleInvoice(node.dataset.payInvoice);
   if (node.dataset.undoInvoice && !node.checked) return settleInvoice('',node.dataset.undoInvoice);
   if (node.dataset.financeCheck) return settleFinance(node.dataset.financeCheck,node.checked);
+  if(node.id==='financeResponsibilityFilter'){financeResponsibilityFilter=node.value;return renderWorkspace();}
   if (node.id==='financeStatus' || node.id==='financeOrder') {
     if (node.id==='financeStatus') financeStatus = node.value;
     else financeOrder = node.value;

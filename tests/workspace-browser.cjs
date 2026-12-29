@@ -672,6 +672,48 @@ async function fillWorkspace(page, selector, fields) {
       ]);
 
 
+    // Controle separado, futuras da mesma série e retorno à visão original.
+    const responsibilityFixture=await page.evaluate(()=>{
+      const date=today()<'2027-01-15'?'2027-01-15':today(),base={type:'finance',direction:'Despesa',status:'Prevista',nature:'Fixo',date,amount:'20.01'};
+      const rows=[{...base,id:'resp-fixture',name:'Despesa exclusiva de teste',seriesCreated:true,cadence:'Mensal',occurrences:2},
+        {...base,id:'resp-fixture:1',name:'Próxima despesa teste',series:'resp-fixture',date:datePlusMonths(date,1)}];
+      data.workspace.push(...rows);financeMonth=date.slice(0,7);financeSection='expenses';financeStatus='';changeTab('financas');renderWorkspace();
+      return JSON.stringify(rows);
+    });
+    const toggle=page.locator('[data-finance-resp-action="toggle"]');
+    if(!(await page.evaluate(()=>financeResponsibilityEnabled())))await toggle.click();
+    const respEntry=page.locator('details[data-ws-entry="resp-fixture"]');
+    await respEntry.locator('summary').click();
+    await respEntry.getByRole('button',{name:'Compartilhada 50/50'}).click();
+    await respEntry.getByRole('button',{name:'Eu',exact:true}).click();
+    page.once('dialog',d=>d.accept());
+    await respEntry.getByRole('button',{name:'Aplicar às próximas da série'}).click();
+    assert.equal(await page.evaluate(()=>financeResponsibilityConfig().assignments['resp-fixture:1'].owner),'shared');
+    const fixtureReceiptDate=await page.evaluate(()=>today());
+    const receiptPrompts=d=>d.message().startsWith('Valor recebido')?d.accept('3,00'):d.accept(fixtureReceiptDate);
+    page.on('dialog',receiptPrompts);
+    await respEntry.getByRole('button',{name:'Registrar repasse recebido'}).click();
+    page.off('dialog',receiptPrompts);
+    assert.equal(await page.evaluate(()=>financeResponsibilityParts(workspaceRecords('finance').find(r=>r.id==='resp-fixture')).received),300);
+    await page.locator('#financeResponsibilityFilter').selectOption('caio');
+    assert.equal(await respEntry.count(),0);
+    await page.locator('#financeResponsibilityFilter').selectOption('shared');
+    assert.equal(await respEntry.count(),1);
+    await respEntry.locator('summary').click();
+    if(!(await respEntry.evaluate(el=>el.open)))await respEntry.locator('summary').click();
+    for(const width of [390,768,1440]){
+      await page.setViewportSize({width,height:844});
+      assert.ok(await respEntry.locator('.finance-resp-control').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'controles de responsabilidade em '+width);
+    }
+    await toggle.click();
+    assert.equal(await page.locator('.finance-resp-summary').count(),0);
+    assert.equal(await page.evaluate(()=>financeResponsibilityConfig().assignments['resp-fixture'].owner),'shared');
+    await toggle.click();
+    if(!(await respEntry.evaluate(el=>el.open)))await respEntry.locator('summary').click();
+    page.once('dialog',d=>d.accept());
+    await respEntry.getByRole('button',{name:'Desfazer último recebimento'}).click();
+    assert.equal(await page.evaluate(()=>financeResponsibilityParts(workspaceRecords('finance').find(r=>r.id==='resp-fixture')).received),0);
+    assert.equal(await page.evaluate(()=>JSON.stringify(workspaceRecords('finance').filter(r=>r.id.startsWith('resp-fixture')))),responsibilityFixture);
     assert.deepEqual(errors,[]);
     console.log('PASS: seções exclusivas, projeções no calendário e checklist, parcelamento, Matteo, quatro larguras e recarga offline.');
   } finally {

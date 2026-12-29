@@ -11,7 +11,7 @@ const safeStoreUrl=()=>'', uid=()=> 'token', storageFailed=false;
 let data={workspace:[]}, saved=0;
 const save=()=>saved++, $=()=>({}), renderWorkspaceTest=()=>{};
 `,context);
-for(const file of ['workspace-model.js','finance-view.js','workspace-ui.js']) vm.runInContext(source(file),context,{filename:file});
+for(const file of ['workspace-model.js','finance-view.js','finance-responsibility.js','workspace-ui.js']) vm.runInContext(source(file),context,{filename:file});
 (async()=>{
   const result = await vm.runInContext(`(async()=>{
     const date='2027-01-15';
@@ -183,6 +183,49 @@ for(const file of ['workspace-model.js','finance-view.js','workspace-ui.js']) vm
   }
   assert.equal(composition(result.installmentPaidExpenses,'2027-02-20'),undefined,'fatura quitada não aparece em Despesas');
   assert.deepEqual(composition(result.installmentPaidExpenses,'2027-02-25'),['7,00','0,00']);
+  // Metadados separados, não alteram compras, status, faturas e valores.
+  const responsibility=await vm.runInContext(`(async()=>{
+    const make=(id,amount,extra={})=>({id,name:id,type:'finance',direction:'Despesa',status:'Prevista',date:'2027-02-15',amount,...extra});
+    const rows=[make('mine','10'),make('half','10.01',{cardId:'a',series:'same',cadence:'Parcelada',occurrences:4}),make('caio','20',{cardId:'a'}),
+      make('refund','2',{cardId:'a',cardRefund:true}),make('unknown','8'),make('unknownrefund','1',{cardId:'a',cardRefund:true}),
+      make('otherpayer','6'),make('payerunknown','4'),make('cancel','999',{status:'Cancelada'}),make('archive','999',{archived:true}),
+      make('past','800',{date:'2026-12-15'}),make('same:2','12',{date:'2027-03-15',cardId:'a',series:'same',cadence:'Parcelada',occurrences:4}),
+      make('other:2','13',{date:'2027-03-15',series:'other',cardId:'a'}),make('estimate','',{amountKind:'variable',estimatedAmount:'30'})];
+    const original=JSON.stringify(rows);
+    const assignments={mine:{owner:'mine'},half:{owner:'shared',payer:'karol',receipts:[{id:'r1',amount:'2',date:'2027-01-10'}]},
+      caio:{owner:'caio',payer:'karol'},refund:{owner:'caio',payer:'karol'},otherpayer:{owner:'shared',payer:'other'},
+      payerunknown:{owner:'shared',payer:'unknown'},estimate:{owner:'shared'}};
+    data.workspace=rows.concat({id:'workspaceSettings',type:'workspaceSettings',financeResponsibility:{enabled:true,assignments}},
+      {id:'a',type:'card',name:'Cartão teste'},{id:'p',type:'cardPayment',cardId:'a',date:'2027-02-15',realized:'2027-02-10',amount:'5'});
+    const monthRows=financeResponsibilityMonthRows(rows,'2027-02'),totals=financeResponsibilityTotals(monthRows);
+    const half=financeResponsibilityParts(rows[1]), limit=financeResponsibilityReceiptLimit(rows[1],rows);
+    const targets=financeResponsibilitySeriesTargets(rows[1],rows,financeInvoices(rows,workspaceRecords('cardPayment'))).map(r=>r.id);
+    const integral=financeInvoices(rows,workspaceRecords('cardPayment')).find(inv=>inv.cardId==='a'&&inv.date==='2027-02-15');
+    financeMonth='2027-02';financeSection='overview';financeStatus='';const overview=financePanel();
+    financeSection='expenses';financeResponsibilityFilter='caio';const filtered=financePanel();
+    const untouched=JSON.stringify(rows)===original;
+    const settings=workspaceRecords('workspaceSettings')[0];settings.financeResponsibility.enabled=false;
+    financeSection='overview';const disabled=financePanel();
+    return {totals,half,limit,targets,integral:integral.total,paid:integral.paid,overview,filtered,disabled,untouched};
+  })()`,context);
+  assert.equal(responsibility.half.mine,501,'centavo ímpar preservado');assert.equal(responsibility.half.caio,500);
+  assert.equal(responsibility.totals.gross,5501);
+  assert.equal(responsibility.totals.mine,2801);
+  assert.equal(responsibility.totals.caio,2800);
+  assert.equal(responsibility.totals.expected,2300);
+  assert.equal(responsibility.totals.received,200);
+  assert.equal(responsibility.totals.pending,2100);
+  assert.equal(responsibility.totals.unallocated,-100);
+  assert.equal(responsibility.totals.estimateMine,1500);
+  assert.equal(responsibility.totals.estimateCaio,1500);
+  assert.equal(responsibility.limit,300);
+  assert.deepEqual(Array.from(responsibility.targets),['same:2']);
+  assert.equal(responsibility.integral,2701);assert.equal(responsibility.paid,500);
+  assert.match(responsibility.overview,/data-finance-resp-total="mine"/);
+  assert.match(responsibility.overview,/Meu saldo orçamentário/);
+  assert.match(responsibility.filtered,/data-finance-resp-total="caio"/);
+  assert.doesNotMatch(responsibility.disabled,/data-finance-resp-total=/);
+  assert.equal(responsibility.untouched,true);
   console.log('PASS: totais por origem, faturas sem dupla contagem, agrupamento mensal, estorno, estimativas separadas, ordenação, baixa/desfazer e totais sob filtros de despesas e receitas.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 
