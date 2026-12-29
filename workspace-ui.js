@@ -714,6 +714,29 @@ function financePanel() {
       expenseCategories.set(category,(expenseCategories.get(category) || 0)+amountInCents(row.amount));
     }
   }
+  // Totais independentes: despesas fora do cartão e compras vinculadas a cartões.
+  // Não somar compras e faturas duas vezes: o painel de caixa já representa a fatura.
+  const monthExpenses = ledger.filter(row => row.direction==='Despesa' && row.status!=='Cancelada' &&
+    !row.archived && row.date?.startsWith(month));
+  const directExpenses = monthExpenses.filter(row=>!row.cardId);
+  const cardExpenses = monthExpenses.filter(row=>row.cardId);
+  const sumExpense = list=>list.reduce((sum,row)=>sum+amountInCents(row.amount)*(row.cardRefund?-1:1),0);
+  const directTotal = sumExpense(directExpenses);
+  const cardTotal = sumExpense(cardExpenses);
+  const cardsById = new Map(cards.map(card=>[card.id,card.name]));
+  const cardGroups = new Map();
+  for (const row of cardExpenses) {
+    if (!cardGroups.has(row.cardId)) cardGroups.set(row.cardId,[]);
+    cardGroups.get(row.cardId).push(row);
+  }
+  const expenseSummary = `<section class="finance-agenda"><h3>Despesas do mês por origem</h3>
+    <div class="finance-detail">${figure('Despesas fora do cartão',directTotal)}${figure('Compras nos cartões',cardTotal)}
+    ${figure('Total de despesas',directTotal+cardTotal)}</div>
+    <details class="finance-fold"><summary>Despesas fixas e outras despesas · ${money(directTotal)}</summary>
+      <ul>${directExpenses.map(row=>`<li><div class="finance-row-name">${workspaceEntry(row)}</div><strong>${money(amountInCents(row.amount))}</strong></li>`).join('')}</ul></details>
+    ${[...cardGroups].map(([cardId,items])=>`<details class="finance-fold"><summary>💳 ${esc(cardsById.get(cardId)||'Cartão arquivado')} · ${money(sumExpense(items))} · ${items.length} compras</summary>
+      <ul>${items.map(row=>`<li><div class="finance-row-name">${workspaceEntry(row)}</div><strong>${money(amountInCents(row.amount)*(row.cardRefund?-1:1))}</strong></li>`).join('')}</ul></details>`).join('')}
+  </section>`;
   const projection = [1,2,3].map(offset=>{
     const target = datePlusMonths(month+'-01',offset).slice(0,7);
     const label = parse(target+'-01').toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
@@ -733,6 +756,7 @@ function financePanel() {
       <section><h4>Entradas</h4>${figure('Recebido',totals.received)}${figure('A receber no mês',totals.expectedIncome)}</section>
       <section><h4>Saídas</h4>${figure('Pago',totals.paid)}${figure('A pagar no mês',totals.expectedExpense)}</section>
     </div>
+    ${expenseSummary}
     ${totals.overdue || overdueIncome ? `<div class="finance-alert">
       ${totals.overdue ? figure('Despesas em atraso',totals.overdue) : ''}
       ${overdueIncome ? figure('Receitas em atraso',overdueIncome) : ''}</div>` : ''}
