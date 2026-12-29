@@ -288,11 +288,15 @@ async function fillWorkspace(page, selector, fields) {
     assert.equal(await firstInstall.locator('.finance-installment-badge').textContent(),'1/4');
     assert.equal(await nextInstall.locator('.finance-installment-badge').textContent(),'2/6');
     assert.equal(await singleInstall.locator('.finance-installment-badge').count(),0);
+    const composition=installmentGroup.locator(':scope > summary .finance-invoice-composition');
+    assert.match(await composition.locator('[data-invoice-single]').textContent(),/10,00/);
+    assert.match(await composition.locator('[data-invoice-installments]').textContent(),/20,00/);
     const listTotal=page.locator('[data-finance-list-total]');
     for(const width of [390,768,1440]) {
       await page.setViewportSize({width,height:844});
       assert.equal(await listTotal.isVisible(),true);
       assert.ok(await page.locator('.finance-list-total').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'total de despesas sem estouro em '+width);
+      assert.ok(await composition.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'subtotais da fatura não estouram em '+width);
       const colors=await Promise.all([firstInstall,nextInstall,singleInstall].map(entry=>entry.evaluate(el=>getComputedStyle(el.closest('li')).backgroundColor)));
       assert.equal(colors[0],colors[1],'parceladas usam mesmo tom');
       assert.notEqual(colors[0],colors[2],'parceladas distinguem-se da compra única em '+width);

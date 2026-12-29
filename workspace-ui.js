@@ -660,7 +660,8 @@ function financeTransactions(rows,income,cards=[],invoices=[]) {
       ? `<li>${financeCheck(item.row)}<div class="finance-row-name">${workspaceEntry(item.row)}</div><strong>${financeExpenseValue(item.row)}</strong></li>`
       : `<li><div class="finance-row-name"><details class="workspace-entry" data-ws-entry="${esc('card-group:'+item.group.cardId+':'+item.group.month)}">
         <summary><strong>💳 ${esc(cardNames.get(item.group.cardId)||'Cartão arquivado')}</strong>
-        <small>${esc(item.group.month)} · ${item.group.rows.length} lançamento(s) · Em aberto${item.group.paid ? " · Pago parcialmente: "+money(item.group.paid) : ""} · Clique para ver as compras</small></summary>
+        <small>${esc(item.group.month)} · ${item.group.rows.length} lançamento(s) · Em aberto${item.group.paid ? " · Pago parcialmente: "+money(item.group.paid) : ""} · Clique para ver as compras</small>
+        ${financeInvoiceCompositionMarkup([...item.group.invoices.values()])}</summary>
         <div class="finance-agenda"><ul>${item.group.rows.map(row=>`<li><div class="finance-row-name">${workspaceEntry(row)}</div><strong>${money(amountInCents(row.amount)*(row.cardRefund?-1:1))}</strong></li>`).join('')}</ul></div>
         </details></div><strong>${money(item.amount)}</strong></li>`).join('')}</ul>
       ${items.length?'':'<p class="muted">Nenhum lançamento neste filtro.</p>'}</div>`;
@@ -805,8 +806,8 @@ function financePanel() {
     group.rows.push(row);
     group.invoices.set(invoice.key,invoice);
   }
-  const expenseGroup = (key,label,items,remaining) => `<details class="finance-fold workspace-entry" data-ws-entry="${esc('origin:'+month+':'+key)}" ${key==='fixed' ? 'open' : ''}>
-    <summary>${esc(label)} · ${remaining==null ? money(sumExpense(items)) : "Em aberto: "+money(remaining)} · ${items.length} lançamento(s)</summary>
+  const expenseGroup = (key,label,items,remaining,bills=[]) => `<details class="finance-fold workspace-entry" data-ws-entry="${esc('origin:'+month+':'+key)}" ${key==='fixed' ? 'open' : ''}>
+    <summary>${esc(label)} · ${remaining==null ? money(sumExpense(items)) : "Em aberto: "+money(remaining)} · ${items.length} lançamento(s)${financeInvoiceCompositionMarkup(bills)}</summary>
     <ul>${items.map(row=>`<li>${!row.cardId ? financeCheck(row) : ''}<div class="finance-row-name">${workspaceEntry(row)}</div><strong>${financeExpenseValue(row)}</strong></li>`).join('')}</ul>
     ${items.length?'':'<p class="muted">Nenhum lançamento.</p>'}</details>`;
   const expenseSummary = `<section class="finance-origin-summary"><h3>Despesas do mês por origem</h3><p class="muted">Abra o cartão de cada grupo para consultar ou editar os lançamentos; as despesas diretas podem ser baixadas aqui.</p>
@@ -818,7 +819,7 @@ function financePanel() {
     ${expenseGroup('other','Outras despesas',otherExpenses)}
     <p class="muted">O total de compras inclui faturas pagas; abaixo aparecem apenas os cartões em aberto. Histórico completo em Cartões.</p>
     ${[...cardGroups].map(([cardId,group])=>expenseGroup('card:'+cardId,'💳 '+(cardsById.get(cardId)||'Cartão arquivado'),group.rows,
-      [...group.invoices.values()].reduce((sum,invoice)=>sum+Math.max(0,invoice.total-invoice.paid),0))).join('')}
+      [...group.invoices.values()].reduce((sum,invoice)=>sum+Math.max(0,invoice.total-invoice.paid),0),[...group.invoices.values()])).join('')}
   </section>`;
   const projection = [1,2,3].map(offset=>{
     const target = datePlusMonths(month+'-01',offset).slice(0,7);
