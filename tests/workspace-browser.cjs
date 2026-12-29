@@ -319,7 +319,8 @@ async function fillWorkspace(page, selector, fields) {
     const followingMonth = await page.evaluate(date=>datePlusMonths(date,1).slice(0,7),day);
     await page.locator('#workspaceFinanceMonth').fill(followingMonth);
     await page.locator('#workspaceFinanceMonth').dispatchEvent('change');
-    assert.match(await page.locator('#workspaceFinance').textContent(),/Parcela 2\/3/);
+    const secondInstallment=page.locator('#workspaceFinance .finance-installment-badge[aria-label="Parcela 2 de 3"]');
+    assert.equal(await secondInstallment.textContent(),'2/3');
     await page.locator('[data-finance-section="overview"]').click();
     const directExpenses = page.locator('details[data-ws-entry^="origin:"][data-ws-entry$=":other"]');
     await directExpenses.locator('summary').first().click();
