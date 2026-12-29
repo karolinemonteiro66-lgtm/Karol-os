@@ -609,6 +609,14 @@ function financeTransactions(rows,income,cards=[],invoices=[]) {
       group.invoices.set(invoice.key,invoice);
     } else if (matchesStatus(row.status,row.date)) standalone.push(row);
   }
+  // Na aba Despesas, reunir contas mensais de valor fixo e variável.
+  const fixedNames = /^(conta de agua|conta de luz|internet karol)$/i;
+  const isMonthlyFixed = row => row.nature==='Fixo' ||
+    (!row.cardId && (
+      fixedNames.test(String(row.name||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim()) ||
+      (row.nature==='Variável' && row.cadence==='Mensal') ||
+      /despesas? fixas?/i.test(String(row.category||''))
+    ));
   const items = standalone.map(row=>({kind:'single',row,date:row.date,amount:amountInCents(row.amount),category:row.category}));
   for (const group of grouped.values()) {
     const bills = [...group.invoices.values()];
@@ -618,6 +626,9 @@ function financeTransactions(rows,income,cards=[],invoices=[]) {
     items.push({kind:'card',group,date:group.date,amount:group.total,category:cardNames.get(group.cardId)||''});
   }
   items.sort(financeOrder==='value' ? (a,b)=>b.amount-a.amount : order[financeOrder]);
+  const fixedItems = income ? [] : items.filter(item=>item.kind==='single' && isMonthlyFixed(item.row));
+  const otherItems = income ? items : items.filter(item=>!fixedItems.includes(item));
+  const fixedGroup = fixedItems.length ? `<details class="finance-fold" open><summary>Despesas fixas · ${money(fixedItems.reduce((sum,item)=>sum+item.amount,0))} · ${fixedItems.length} lançamento(s)</summary><ul>${fixedItems.map(item=>`<li>${financeCheck(item.row)}<div class="finance-row-name">${workspaceEntry(item.row)}</div><strong>${money(item.amount)}</strong></li>`).join('')}</ul></details>` : '';
   return `<h3>${income?'Receitas':'Despesas'}</h3><div class="rowbtn">
     ${workspaceButton(income?'Nova receita':'Nova despesa','create','','finance')}
     ${workspaceButton(workspaceHidden.has('finance')?'Ver ativos':'Ver arquivados','showArchive','','finance')}</div>
@@ -627,7 +638,7 @@ function financeTransactions(rows,income,cards=[],invoices=[]) {
     <label>Ordenar por<select id="financeOrder">${[['date','Data'],['value','Valor'],['category','Categoria']]
       .map(([key,label])=>`<option value="${key}" ${financeOrder===key?'selected':''}>${label}</option>`).join('')}</select></label></div>
     ${income?'':'<p class="muted">Aqui aparecem apenas faturas de cartão em aberto. Consulte as faturas pagas na aba Cartões.</p>'}
-    <div class="finance-agenda"><ul>${items.map(item=>item.kind==='single'
+    ${fixedGroup}<div class="finance-agenda"><ul>${otherItems.map(item=>item.kind==='single'
       ? `<li>${financeCheck(item.row)}<div class="finance-row-name">${workspaceEntry(item.row)}</div><strong>${money(item.amount)}</strong></li>`
       : `<li><div class="finance-row-name"><details class="workspace-entry" data-ws-entry="${esc('card-group:'+item.group.cardId+':'+item.group.month)}">
         <summary><strong>💳 ${esc(cardNames.get(item.group.cardId)||'Cartão arquivado')}</strong>
@@ -760,7 +771,12 @@ function financePanel() {
   // Recorrência é independente da variação do valor: água, luz e internet
   // continuam sendo contas fixas mesmo quando o valor mensal é variável.
   const isFixedExpense = row => row.nature==='Fixo' ||
-    (row.nature==='Variável' && (row.cadence==='Mensal' || Boolean(row.series) || Boolean(row.seriesCreated)));
+    (!row.cardId && row.direction!=='Receita' && (
+      /^(conta de agua|conta de luz|internet karol)$/i.test(
+        String(row.name||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim()) ||
+      (row.nature==='Variável' && row.cadence==='Mensal') ||
+      /despesas? fixas?/i.test(String(row.category||''))
+    ));
   const fixedExpenses = directExpenses.filter(isFixedExpense);
   const otherExpenses = directExpenses.filter(row=>!isFixedExpense(row));
   const cardExpenses = monthExpenses.filter(row=>row.cardId);
