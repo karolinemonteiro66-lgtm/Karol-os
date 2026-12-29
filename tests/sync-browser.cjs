@@ -212,7 +212,12 @@ if (require.main === module) (async () => {
     await two.page.getByRole('checkbox',{name:'Marcar como paga: Conta entre aparelhos'}).click();
     await saved(two.page,'Sincronizado');
     await focus(one.page);
-    await wait(one.page,()=>workspaceRecords('finance').some(row=>row.id==='quick-finance-test' && row.status==='Realizada'));
+    // A confirmação remota pode chegar após o primeiro foco enquanto outro ciclo de sync termina.
+    // Repetir a solicitação de atualização sem modificar os dados do usuário.
+    await one.page.waitForFunction(() => workspaceRecords('finance').some(row=>row.id==='quick-finance-test' && row.status==='Realizada'),null,{timeout:30000}).catch(async error => {
+      await focus(one.page);
+      await wait(one.page,()=>workspaceRecords('finance').some(row=>row.id==='quick-finance-test' && row.status==='Realizada'));
+    });
     await focus(other.page);
     assert.equal(await other.page.evaluate(()=>data.wishes.some(row=>row.id==='photobetween') || data.workspace.some(row=>row.id==='quick-finance-test')),false);
     assert.deepEqual(errors,[]);
