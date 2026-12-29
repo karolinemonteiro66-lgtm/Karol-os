@@ -28,13 +28,6 @@ async function fillWorkspace(page, selector, fields) {
     page.on('pageerror',error=>errors.push(error.message));
     await page.goto(fixture.url);
     await page.waitForFunction(()=>navigator.serviceWorker.controller);
-    assert.ok(await page.evaluate(()=>[...document.styleSheets].some(sheet=>sheet.href?.includes('planner-polish.css'))));
-    for(const width of [390,1440]){
-      await page.setViewportSize({width,height:844});
-      assert.equal(await page.locator('#dailyList').evaluate(el=>getComputedStyle(el).display),'grid');
-      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'sem estouro horizontal');
-    }
-    await page.setViewportSize({width:390,height:844});
     await page.locator('#plannerMore').click();
     await page.locator('#plannerMenu').getByRole('button',{name:'Wishlist'}).click();
     assert.equal(await page.locator('#wishForm').isVisible(),true);
@@ -43,6 +36,14 @@ async function fillWorkspace(page, selector, fields) {
     assert.equal(await page.locator('#workspaceEditTitle').textContent(),'Receita');
     await page.locator('#workspaceCancel').click();
     await page.locator('#mobilePlannerNav [data-goto="inicio"]').click();
+    // Aguarda a primeira navegação já após a recarga automática do novo service worker.
+    assert.ok(await page.evaluate(()=>[...document.styleSheets].some(sheet=>sheet.href?.includes('planner-polish.css'))));
+    for(const width of [390,1440]){
+      await page.setViewportSize({width,height:844});
+      assert.equal(await page.locator('#dailyList').evaluate(el=>getComputedStyle(el).display),'grid');
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'sem estouro horizontal');
+    }
+    await page.setViewportSize({width:390,height:844});
 
     const {day, later, near} = await page.evaluate(()=>{
       const shifted = (start,delta)=>{const date=parse(start);date.setDate(date.getDate()+delta);return iso(date);};
