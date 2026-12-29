@@ -485,11 +485,11 @@ function workspaceEntry(record) {
     ${link ? `<p><a href="${esc(link)}" target="_blank" rel="noreferrer noopener">Abrir referência</a></p>` : ''}
     ${record.updated || history.length ? `<p class="muted">Última atualização · ${esc((history.at(-1)?.date || record.updated || '').slice(0,10))}</p>` : ''}
     ${financeRecordProgress(record)}
-    ${record.partialPayments?.length ? `<ul>${record.partialPayments.map(part=>
-      `<li>Baixa parcial · ${esc(fmt(parse(part.date)))} · ${money(amountInCents(part.amount))}</li>`).join('')}</ul>` : ''}
-    ${history.length ? `<ul>${history.map(entry => `<li>${esc(entry.date || '')} ${esc(entry.category)} · ${esc(entry.name)}
+    ${record.partialPayments?.length ? `<details class="entry-history"><summary>Baixas parciais · ${record.partialPayments.length}</summary><ul>${record.partialPayments.map(part=>
+      `<li>Baixa parcial · ${esc(fmt(parse(part.date)))} · ${money(amountInCents(part.amount))}</li>`).join('')}</ul></details>` : ''}
+    ${history.length ? `<details class="entry-history"><summary>Histórico · ${history.length}</summary><ul>${history.map(entry => `<li>${esc(entry.date || '')} ${esc(entry.category)} · ${esc(entry.name)}
       ${entry.amount ? esc(money(amountInCents(entry.amount))) : ''} ${esc(entry.notes || '')}
-      ${workspaceButton('Editar','edit',entry.id)} ${workspaceButton('Excluir','delete',entry.id)}</li>`).join('')}</ul>` : ''}
+      ${workspaceButton('Editar','edit',entry.id)} ${workspaceButton('Excluir','delete',entry.id)}</li>`).join('')}</ul></details>` : ''}
     <div class="rowbtn">${controls.map(([label, action]) => workspaceButton(label,action,record.id)).join('')}</div>
   </details>`;
 }
@@ -512,7 +512,7 @@ function workspacePanel(type, options = {}) {
     ${workspaceButton(archived ? 'Ver ativos' : 'Ver arquivados','showArchive','',type)}</div>
     <div class="workspace-filter">${select('status','Situação',statuses)}${select('category','Categoria',categories)}${select('nature','Tipo de gasto',natures)}${select('companyName','Empresa',companies)}
     ${type === 'opportunity' ? `<label>Remuneração mínima<input data-ws-filter="minimum" data-type="opportunity" type="number" min="0" value="${esc(filters.minimum || '')}"></label>` : ''}</div>
-    ${options.before || ''}${rows.map(workspaceEntry).join('') || '<p class="muted">Nenhum registro nesta lista.</p>'}</div>`;
+    ${options.before || ''}<div class="workspace-record-grid">${rows.map(workspaceEntry).join('') || '<p class="muted">Nenhum registro nesta lista.</p>'}</div></div>`;
 }
 
 function companyDirectory() {
@@ -574,7 +574,7 @@ function financeBars(title, values) {
 }
 
 function financeCheck(row) {
-  if (!row.id || row.cardId || row.archived || !['Prevista','Realizada'].includes(row.status)) return '';
+  if (!row.id || row.cardId || row.archived || amountInCents(row.amount)<=0 || !['Prevista','Realizada'].includes(row.status)) return '';
   const checked = row.status==='Realizada';
   const action = checked ? 'Desfazer baixa' : row.direction==='Receita'?'Marcar como recebida':'Marcar como paga';
   return `<label class="finance-check-target"><input class="finance-check" type="checkbox" data-finance-check="${esc(row.id)}" aria-label="${action}: ${esc(row.name)}"
@@ -759,8 +759,6 @@ function financePanel() {
   const overdueIncome = cashEntries.filter(row=>row.direction==='Receita' && row.status==='Prevista' &&
     row.date && row.date<today() && row.date<=endOfFinanceMonth(month)).reduce((sum,row)=>sum+amountInCents(row.amount),0);
   const daily = financeDailyRows(cashEntries,month);
-  const pending = cashEntries.filter(row=>row.status==='Prevista' && row.date?.startsWith(month))
-    .sort((a,b)=>a.date.localeCompare(b.date));
   const expenseCategories = new Map();
   const expenseBreakdown = new Map([['Fixo',0],['Variável',0],['Sem classificação',0]]);
   for (const row of ledger) {
@@ -800,9 +798,9 @@ function financePanel() {
   }
   const expenseGroup = (key,label,items,remaining) => `<details class="finance-fold workspace-entry" data-ws-entry="${esc('origin:'+month+':'+key)}" ${key==='fixed' ? 'open' : ''}>
     <summary>${esc(label)} · ${remaining==null ? money(sumExpense(items)) : "Em aberto: "+money(remaining)} · ${items.length} lançamento(s)</summary>
-    <ul>${items.map(row=>`<li><div class="finance-row-name">${workspaceEntry(row)}</div><strong>${financeExpenseValue(row)}</strong></li>`).join('')}</ul>
+    <ul>${items.map(row=>`<li>${!row.cardId ? financeCheck(row) : ''}<div class="finance-row-name">${workspaceEntry(row)}</div><strong>${financeExpenseValue(row)}</strong></li>`).join('')}</ul>
     ${items.length?'':'<p class="muted">Nenhum lançamento.</p>'}</details>`;
-  const expenseSummary = `<section class="finance-origin-summary"><h3>Despesas do mês por origem</h3>
+  const expenseSummary = `<section class="finance-origin-summary"><h3>Despesas do mês por origem</h3><p class="muted">Abra o cartão de cada grupo para consultar ou editar os lançamentos; as despesas diretas podem ser baixadas aqui.</p>
     <div class="finance-detail">${figure('Despesas fixas fora do cartão',fixedTotal)}
     ${figure('Outras despesas fora do cartão',otherTotal)}${figure('Compras nos cartões',cardTotal)}
     ${figure('Total de despesas',fixedTotal+otherTotal+cardTotal)}</div>
@@ -828,19 +826,13 @@ function financePanel() {
         ${figure('Saldo registrado',totals.balance)}
         ${figure('Saldo inicial',daily.opening)}
       </div>
-      <section><h4>Entradas</h4>${figure('Recebido',totals.received)}${figure('A receber no mês',totals.expectedIncome)}</section>
-      <section><h4>Saídas</h4>${figure('Pago',totals.paid)}${figure('A pagar no mês',totals.expectedExpense)}</section>
+      <section class="finance-flow income-flow"><h4>Entradas</h4>${figure('Recebido',totals.received)}${figure('A receber no mês',totals.expectedIncome)}<button type="button" class="alt finance-flow-link" data-finance-pending="income">Ver receitas pendentes →</button></section>
+      <section class="finance-flow expense-flow"><h4>Saídas</h4>${figure('Pago',totals.paid)}${figure('A pagar no mês',totals.expectedExpense)}<button type="button" class="alt finance-flow-link" data-finance-pending="expenses">Ver despesas pendentes →</button></section>
     </div>
     ${expenseSummary}
     ${totals.overdue || overdueIncome ? `<div class="finance-alert">
       ${totals.overdue ? figure('Despesas em atraso',totals.overdue) : ''}
       ${overdueIncome ? figure('Receitas em atraso',overdueIncome) : ''}</div>` : ''}
-    <section class="finance-agenda"><h3>A receber e a pagar neste mês</h3>
-    ${pending.length ? `<ul>${pending.map(row=>`<li>${financeCheck(row)}<div class="finance-row-name"><strong>${esc(row.name || 'Fatura de cartão')}</strong>
-      <small>${esc(fmt(parse(row.date)))} · ${row.direction==='Receita'?'A receber':row.date<today()?'Em atraso':'A pagar'}</small></div>
-      <div class="finance-due-value"><strong>${money(amountInCents(row.amount))}</strong>
-      ${row.id ? workspaceButton('Abrir','edit',row.id) : '<button type="button" class="alt" data-finance-section="cards">Ver cartões</button>'}</div></li>`).join('')}</ul>` :
-      '<p class="muted">Nenhum lançamento em aberto neste mês.</p>'}</section>
     <details class="finance-fold"><summary>Valores em aberto de meses anteriores</summary>
       <div class="finance-detail">${figure('A receber',totals.priorIncome)}${figure('A pagar',totals.priorExpense)}</div>
     </details>
@@ -1020,6 +1012,15 @@ async function workspaceClick(event) {
   }
   const quickEntry = event.target.closest('[data-finance-add]');
   if (quickEntry) return openWorkspace('finance',null,{direction:quickEntry.dataset.financeAdd});
+  // Os atalhos de pendências reutilizam os filtros existentes, sem duplicar listas.
+  const pendingSection = event.target.closest('[data-finance-pending]')?.dataset.financePending;
+  if (['income','expenses'].includes(pendingSection)) {
+    financeSection = pendingSection;
+    financeStatus = 'Prevista';
+    renderWorkspace();
+    document.getElementById('financeStatus')?.focus();
+    return;
+  }
   const section = event.target.closest('[data-finance-section]');
   if (section) {
     financeSection = section.dataset.financeSection;

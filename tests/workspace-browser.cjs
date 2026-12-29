@@ -28,6 +28,13 @@ async function fillWorkspace(page, selector, fields) {
     page.on('pageerror',error=>errors.push(error.message));
     await page.goto(fixture.url);
     await page.waitForFunction(()=>navigator.serviceWorker.controller);
+    assert.ok(await page.evaluate(()=>[...document.styleSheets].some(sheet=>sheet.href?.includes('planner-polish.css'))));
+    for(const width of [390,1440]){
+      await page.setViewportSize({width,height:844});
+      assert.equal(await page.locator('#dailyList').evaluate(el=>getComputedStyle(el).display),'grid');
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'sem estouro horizontal');
+    }
+    await page.setViewportSize({width:390,height:844});
     await page.locator('#plannerMore').click();
     await page.locator('#plannerMenu').getByRole('button',{name:'Wishlist'}).click();
     assert.equal(await page.locator('#wishForm').isVisible(),true);
@@ -210,13 +217,22 @@ async function fillWorkspace(page, selector, fields) {
     await page.locator('#workspaceFinanceMonth').dispatchEvent('change');
     assert.match(await page.locator('#workspaceFinance').textContent(),/Parcela 2\/3/);
     await page.locator('[data-finance-section="overview"]').click();
-    assert.match(await page.locator('.finance-agenda').textContent(),/Compra de teste.*3,33/s);
+    const directExpenses = page.locator('details[data-ws-entry^="origin:"][data-ws-entry$=":other"]');
+    await directExpenses.locator('summary').first().click();
+    assert.match(await directExpenses.textContent(),/Compra de teste.*3,33/s);
+    assert.equal(await page.getByText('A receber e a pagar neste mês',{exact:true}).count(),0);
     assert.match(await page.locator('.finance-snapshot').textContent(),/A pagar no mês.*3,33/s);
-    await page.locator('.finance-agenda input[type="checkbox"]').click();
+    assert.equal(await page.locator('.finance-origin-summary [data-finance-check]').count(),1);
+    await directExpenses.locator('[data-finance-check]').click();
     assert.equal(await page.evaluate(()=>workspaceRecords('finance').filter(row=>row.status==='Realizada').length),1);
     await page.locator('#financeUndo').click();
     assert.equal(await page.evaluate(()=>workspaceRecords('finance').filter(row=>row.status==='Realizada').length),0);
-    await page.locator('[data-finance-section="expenses"]').click();
+    await page.locator('[data-finance-pending="income"]').click();
+    assert.equal(await page.locator('#financeStatus').inputValue(),'Prevista');
+    await page.locator('[data-finance-section="overview"]').click();
+    await page.locator('[data-finance-pending="expenses"]').click();
+    assert.equal(await page.locator('#financeStatus').inputValue(),'Prevista');
+    await page.locator('#financeStatus').selectOption('');
     await page.locator('#workspaceFinance .workspace-entry summary').click();
     await page.getByRole('button',{name:'Registrar valor parcial'}).click();
     await page.locator('#financePartialAmount').fill('1.00');

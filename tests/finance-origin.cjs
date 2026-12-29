@@ -78,6 +78,11 @@ for(const file of ['workspace-model.js','finance-view.js','workspace-ui.js']) vm
     assert.ok(overview.includes(`<span>${label}</span><strong>R$ ${amount}</strong>`),label);
   }
   assert.match(overview,/estimativa adicional de R\$ 60,00/);
+  assert.doesNotMatch(overview,/A receber e a pagar neste mês/);
+  assert.match(overview,/data-finance-pending="income"/);
+  assert.match(overview,/data-finance-pending="expenses"/);
+  assert.equal((overview.match(/data-finance-check="Fixa"/g)||[]).length,1);
+  assert.doesNotMatch(overview,/data-finance-check="Estimativa"/);
   assert.match(overview,/origin:2027-01:card:a/);
   assert.match(overview,/Cartão A · Em aberto: R\$ 50,00 · 3 lançamento/);
   assert.match(result.expenses,/card-group:a:2027-01/);
