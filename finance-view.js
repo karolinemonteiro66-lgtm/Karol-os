@@ -15,6 +15,28 @@ function financeInstallmentBadge(row) {
   return part ? `<span class="finance-installment-badge" aria-label="Parcela ${part.current} de ${part.total}">${part.current}/${part.total}</span>` : '';
 }
 
+function financeInvoiceComposition(invoice) {
+  return invoice.charges.reduce((total,row)=>{
+    if (row.status==='Cancelada') return total;
+    const installments = Number(row.occurrences);
+    const parcelada = row.cadence==='Parcelada' && Number.isInteger(installments) && installments>1;
+    total[parcelada?'installments':'single'] += amountInCents(row.amount)*(row.cardRefund?-1:1);
+    return total;
+  },{single:0,installments:0});
+}
+
+function financeInvoiceCompositionMarkup(invoices) {
+  // A fatura pode ter mais de um vencimento no mesmo mês: cada subtotal mantém sua própria data.
+  return [...invoices].sort((a,b)=>a.date.localeCompare(b.date)).map(invoice=>{
+    const totals = financeInvoiceComposition(invoice);
+    return `<span class="finance-invoice-composition" data-invoice-composition="${esc(invoice.key)}" aria-label="Composição da fatura antes dos pagamentos">
+      <span class="finance-composition-caption">Compras da fatura${invoices.length>1?' · Venc. '+esc(fmt(parse(invoice.date))):''} (antes dos pagamentos)</span>
+      <span class="finance-composition-single">Não parceladas <b data-invoice-single>${money(totals.single)}</b></span>
+      <span class="finance-composition-installments">Parceladas <b data-invoice-installments>${money(totals.installments)}</b></span>
+    </span>`;
+  }).join('');
+}
+
 function remainingFinanceAmount(row) {
   return Math.max(0,amountInCents(row.amount)-(row.partialPayments || [])
     .reduce((sum,part)=>sum+amountInCents(part.amount),0));
@@ -147,7 +169,8 @@ function renderFinanceInvoices(invoices, cards, month) {
       <details class="workspace-entry" data-ws-entry="${esc('invoice:'+invoice.key)}"><summary>
       <strong>${esc(title)} · ${esc(parse(invoice.date).toLocaleDateString('pt-BR',{month:'long',year:'numeric'}))}</strong>
       <small>${status} · Total ${money(invoice.total)} · Pago ${money(invoice.paid)} · Em aberto ${money(pending)}</small>
-      <small>${closing ? 'Fecha ' + esc(fmt(parse(closing))) + ' · ' : ''}Vence ${esc(fmt(parse(invoice.date)))}</small></summary>
+      <small>${closing ? 'Fecha ' + esc(fmt(parse(closing))) + ' · ' : ''}Vence ${esc(fmt(parse(invoice.date)))}</small>
+      ${financeInvoiceCompositionMarkup([invoice])}</summary>
       <ul>${invoice.charges.map(row=>`<li${financeInstallment(row)?' class="finance-installment-row"':''}>${esc(row.name)} ${financeInstallmentBadge(row)} · ${money(amountInCents(row.amount)*(row.cardRefund?-1:1))}
       ${row.purchaseDate?' · Compra em '+esc(fmt(parse(row.purchaseDate))):''} ${workspaceButton('Editar','edit',row.id)}</li>`).join('')}
       ${invoice.payments.map(row=>`<li>Pagamento em ${esc(fmt(parse(row.realized)))} · ${money(amountInCents(row.amount))}

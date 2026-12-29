@@ -174,3 +174,10 @@ main .finance-installment-badge {display:inline-block;vertical-align:middle;marg
 main .workspace-entry.finance-installment-entry,
 main :is(.finance-origin-summary,.finance-agenda,.finance-fold) li:has(> .finance-row-name > .finance-installment-entry),
 main .finance-invoice-row li.finance-installment-row {background:#f9f4e6;border-color:#e8d8ac}
+
+/* Composição da fatura: subtotais das compras, separados do saldo em aberto. */
+main .finance-invoice-composition {display:flex;flex-wrap:wrap;align-items:center;gap:4px 7px;margin-top:7px;min-width:0;font-size:11px;line-height:1.4;font-weight:500;color:var(--lp-text)}
+main .finance-composition-caption {display:block;flex-basis:100%;color:#5c7468;font-weight:500}
+main .finance-invoice-composition > :is(.finance-composition-single,.finance-composition-installments) {display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:3px 6px;max-width:100%;padding:4px 7px;border-radius:8px;border:1px solid var(--lp-edge);background:var(--lp-soft);overflow-wrap:anywhere}
+main .finance-invoice-composition > .finance-composition-installments {background:#f9f4e6;border-color:#e8d8ac;color:#78581f}
+main .finance-invoice-composition b {font-weight:750;font-size:11px}

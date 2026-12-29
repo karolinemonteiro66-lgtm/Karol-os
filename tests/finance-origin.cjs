@@ -86,10 +86,22 @@ for(const file of ['workspace-model.js','finance-view.js','workspace-ui.js']) vm
       make('next-install:1','12','Variável',{name:'Compra parcelada seguinte',date:'2027-02-20',cardId:'install-card',series:'next-install',cadence:'Parcelada',occurrences:6}),
       make('single-install','8','Variável',{name:'Compra única',date:'2027-02-20',cardId:'install-card',cadence:'Única',occurrences:1}),
       make('monthly-install:1','8','Fixo',{name:'Conta mensal',date:'2027-02-20',cardId:'install-card',series:'monthly-install',cadence:'Mensal',occurrences:12}),
-      make('malformed-install','8','Variável',{name:'Parcelada sem índice válido',date:'2027-02-20',cardId:'install-card',series:'other',cadence:'Parcelada',occurrences:6}));
+      make('malformed-install','8','Variável',{name:'Parcelada sem índice válido',date:'2027-02-20',cardId:'install-card',series:'other',cadence:'Parcelada',occurrences:6}),
+      make('unique-credit','3','Variável',{date:'2027-02-20',cardId:'install-card',cardRefund:true,cadence:'Única'}),
+      make('install-credit','2','Variável',{date:'2027-02-20',cardId:'install-card',cardRefund:true,cadence:'Parcelada',occurrences:4}),
+      make('cancelled-install','999','Variável',{date:'2027-02-20',cardId:'install-card',status:'Cancelada',cadence:'Parcelada',occurrences:4}),
+      make('second-invoice','7','Variável',{date:'2027-02-25',cardId:'install-card',cadence:'Única'}),
+      make('outside-invoice','100','Variável',{date:'2027-03-20',cardId:'install-card',cadence:'Parcelada',occurrences:5}),
+      {id:'install-payment',type:'cardPayment',cardId:'install-card',date:'2027-02-20',realized:'2027-02-21',amount:'5'});
+
     financeSection='expenses'; const installmentExpenses=financePanel();
     financeSection='cards'; const installmentCards=financePanel();
-    return {overview,expenses,sorted,cards,afterPaid,pending,paidFilter,soon,late,overviewAfterPaid,history,reopened,nextMonth,actualLate,paid,undone,saved,fixedOverview,fixedList,fixedPaid,canceledDirect,incomeAll,incomePending,incomePaid,incomeArchive,installmentExpenses,installmentCards};
+    financeSection='overview'; const installmentOverview=financePanel();
+    // A composição não muda quando a fatura é quitada, apenas desaparece de Despesas.
+    data.workspace.push({id:'install-payment-rest',type:'cardPayment',cardId:'install-card',date:'2027-02-20',realized:'2027-02-22',amount:'36'});
+    financeSection='cards'; const installmentPaidCards=financePanel();
+    financeSection='expenses'; const installmentPaidExpenses=financePanel();
+    return {overview,expenses,sorted,cards,afterPaid,pending,paidFilter,soon,late,overviewAfterPaid,history,reopened,nextMonth,actualLate,paid,undone,saved,fixedOverview,fixedList,fixedPaid,canceledDirect,incomeAll,incomePending,incomePaid,incomeArchive,installmentExpenses,installmentCards,installmentOverview,installmentPaidCards,installmentPaidExpenses};
   })()`,context);
   const norm=s=>s.replace(/\u00a0/g,' ');
   const overview=norm(result.overview);
@@ -163,6 +175,14 @@ for(const file of ['workspace-model.js','finance-view.js','workspace-ui.js']) vm
   }
   assert.match(result.installmentExpenses,/workspace-entry finance-installment-entry" data-ws-entry="next-install:1"/);
   assert.match(result.installmentCards,/finance-installment-row">Compra parcelada seguinte/);
+  const composition=(html,date)=>norm(html).match(new RegExp('data-invoice-composition="\\[&quot;install-card&quot;,&quot;'+date+'&quot;\\]"[\\s\\S]*?data-invoice-single>R\\$ ([\\d.,]+)<\\/b>[\\s\\S]*?data-invoice-installments>R\\$ ([\\d.,]+)<\\/b>'))?.slice(1);
+  for(const html of [result.installmentExpenses,result.installmentCards,result.installmentOverview,result.installmentPaidCards]){
+    assert.deepEqual(composition(html,'2027-02-20'),['13,00','28,00'],'composição da fatura original não mistura baixas');
+    assert.deepEqual(composition(html,'2027-02-25'),['7,00','0,00'],'vencimento separado');
+    assert.equal(composition(html,'2027-03-20'),undefined,'outro mês excluído');
+  }
+  assert.equal(composition(result.installmentPaidExpenses,'2027-02-20'),undefined,'fatura quitada não aparece em Despesas');
+  assert.deepEqual(composition(result.installmentPaidExpenses,'2027-02-25'),['7,00','0,00']);
   console.log('PASS: totais por origem, faturas sem dupla contagem, agrupamento mensal, estorno, estimativas separadas, ordenação, baixa/desfazer e totais sob filtros de despesas e receitas.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 
