@@ -46,6 +46,7 @@ async function fillWorkspace(page, selector, fields) {
     await page.setViewportSize({width:390,height:844});
 
     // Pilhas de cartões fora das grades: coordenadas reais em três larguras.
+    const spacingPreviousArea=await page.evaluate(()=>area);
     await page.evaluate(()=>{
       const d=today(),base={type:'finance',direction:'Receita',status:'Prevista',date:d,amount:'10.00',companyKey:company};
       data.workspace.push({...base,id:'spacing-fee-1',name:'Honorário de teste 1'},{...base,id:'spacing-fee-2',name:'Honorário de teste 2'});
@@ -65,7 +66,7 @@ async function fillWorkspace(page, selector, fields) {
     await assertStackGap('#workspaceCompanyDetails > [data-ws-entry^="spacing-fee-"]');
     await page.evaluate(()=>{area='Matteo';changeTab('areas');renderWorkspace();});
     await assertStackGap('#workspaceBabyBody > .item:has([data-id^="spacing-event-"])');
-    await page.evaluate(()=>{data.workspace=data.workspace.filter(r=>!r.id.startsWith('spacing-fee-'));data.events=data.events.filter(r=>!r.id.startsWith('spacing-event-'));changeTab('inicio');render();});
+    await page.evaluate(previous=>{data.workspace=data.workspace.filter(r=>!r.id.startsWith('spacing-fee-'));data.events=data.events.filter(r=>!r.id.startsWith('spacing-event-'));area=previous;changeTab('inicio');render();},spacingPreviousArea);
     await page.setViewportSize({width:390,height:844});
 
     const {day, later, near} = await page.evaluate(()=>{
@@ -260,9 +261,10 @@ async function fillWorkspace(page, selector, fields) {
       await page.setViewportSize({width,height:844});
       const geometry=await alignedCards.evaluateAll(cards=>cards.map(el=>{
         const rect=el.getBoundingClientRect(),value=el.querySelector(':scope > strong').getBoundingClientRect(),check=el.querySelector(':scope > .finance-check-target').getBoundingClientRect();
-        return {top:rect.top,height:rect.height,valueCenter:value.top+value.height/2,checkCenter:check.top+check.height/2,overflow:el.scrollWidth>el.clientWidth+1};
+        return {top:rect.top,bottom:rect.bottom,left:rect.left,right:rect.right,height:rect.height,valueCenter:value.top+value.height/2,checkCenter:check.top+check.height/2,overflow:el.scrollWidth>el.clientWidth+1};
       }));
       assert.ok(geometry.every(card=>!card.overflow),'cartões sem estouro lateral');
+      assert.ok(Math.max(geometry[1].left-geometry[0].right,geometry[1].top-geometry[0].bottom)>=8,'espaço entre cartões de despesas em '+width);
       if(width===1440) {
         assert.ok(Math.abs(geometry[0].top-geometry[1].top)<1,'cartões na mesma linha');
         assert.ok(Math.abs(geometry[0].height-geometry[1].height)<1,'altura uniforme');
