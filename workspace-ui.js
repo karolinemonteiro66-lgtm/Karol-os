@@ -613,7 +613,7 @@ function financeTransactions(rows,income,cards=[],invoices=[]) {
   const fixedNames = /^(conta de agua|conta de luz|internet karol)$/i;
   const isMonthlyFixed = row => row.nature==='Fixo' ||
     (!row.cardId && (
-      fixedNames.test(String(row.name||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim()) ||
+      fixedNames.test(String(row.name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()) ||
       (row.nature==='Variável' && row.cadence==='Mensal') ||
       /despesas? fixas?/i.test(String(row.category||''))
     ));
@@ -773,7 +773,7 @@ function financePanel() {
   const isFixedExpense = row => row.nature==='Fixo' ||
     (!row.cardId && row.direction!=='Receita' && (
       /^(conta de agua|conta de luz|internet karol)$/i.test(
-        String(row.name||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim()) ||
+        String(row.name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()) ||
       (row.nature==='Variável' && row.cadence==='Mensal') ||
       /despesas? fixas?/i.test(String(row.category||''))
     ));
