@@ -223,6 +223,34 @@ async function fillWorkspace(page, selector, fields) {
     const financeTab = page.locator('#tabs [data-tab="tarefas"] + [data-tab="financas"]');
     await financeTab.evaluate(node=>node.click());
     assert.equal(await financeTab.getAttribute('aria-current'),'page');
+    // Dois cartões de despesas com quantidades diferentes de texto precisam
+    // ficar alinhados na mesma linha, sem valores/checks saltando de posição.
+    await page.evaluate(()=>{
+      const date=today(),base={type:'finance',direction:'Despesa',status:'Prevista',nature:'Fixo',date};
+      data.workspace.push({...base,id:'layout-align-short',name:'Internet casa',amount:'30.00'},
+        {...base,id:'layout-align-long',name:'Internet residencial com detalhes adicionais para verificar quebra de linha responsiva',amount:'1234.56'});
+      financeMonth=date.slice(0,7);financeSection='overview';renderWorkspace();
+    });
+    const alignedCards=page.locator('details[data-ws-entry^="origin:"][data-ws-entry$=":fixed"] > ul > li');
+    assert.equal(await alignedCards.count(),2);
+    for(const width of [390,768,1440]){
+      await page.setViewportSize({width,height:844});
+      const geometry=await alignedCards.evaluateAll(cards=>cards.map(el=>{
+        const rect=el.getBoundingClientRect(),value=el.querySelector(':scope > strong').getBoundingClientRect(),check=el.querySelector(':scope > .finance-check-target').getBoundingClientRect();
+        return {top:rect.top,height:rect.height,valueCenter:value.top+value.height/2,checkCenter:check.top+check.height/2,overflow:el.scrollWidth>el.clientWidth+1};
+      }));
+      assert.ok(geometry.every(card=>!card.overflow),'cartões sem estouro lateral');
+      if(width===1440) {
+        assert.ok(Math.abs(geometry[0].top-geometry[1].top)<1,'cartões na mesma linha');
+        assert.ok(Math.abs(geometry[0].height-geometry[1].height)<1,'altura uniforme');
+        assert.ok(Math.abs(geometry[0].valueCenter-geometry[1].valueCenter)<1,'valores alinhados');
+        assert.ok(Math.abs(geometry[0].checkCenter-geometry[1].checkCenter)<1,'checks alinhados');
+      }
+      const metrics=await page.locator('.finance-origin-summary .finance-detail > div').evaluateAll(cards=>cards.map(el=>({top:el.getBoundingClientRect().top,valueBottom:el.querySelector('strong').getBoundingClientRect().bottom})));
+      for(const a of metrics)for(const b of metrics)if(Math.abs(a.top-b.top)<1)assert.ok(Math.abs(a.valueBottom-b.valueBottom)<1,'valores do resumo na mesma base');
+    }
+    await page.evaluate(()=>{data.workspace=data.workspace.filter(row=>!row.id.startsWith('layout-align-'));financeMonth='';renderWorkspace();});
+    await page.setViewportSize({width:390,height:844});
     for (const [direction,title] of [['Receita','Receita'],['Despesa','Despesa']]) {
       await page.locator(`[data-finance-add="${direction}"]`).click();
       assert.equal(await page.locator('#workspaceEditTitle').textContent(),title);
@@ -529,9 +557,9 @@ async function fillWorkspace(page, selector, fields) {
 
     for (const width of [320,390,900,1440]) {
       await page.setViewportSize({width,height:800});
-      for (const tab of ['inicio','calendario','areas','trabalho','wishlist','financas']) {
-        await page.locator(`[data-tab="${tab}"]`).evaluate(node=>node.click());
-        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      for (const tab of ['inicio','calendario','tarefas','areas','trabalho','financas','ingles','radar','salvos','wishlist','fitness','notas','projetos','backup']) {
+        await page.evaluate(target=>changeTab(target),tab);
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`sem estouro lateral: ${tab}, ${width}px`);
       }
     }
     await page.locator('[data-tab="backup"]').evaluate(node=>node.click());

@@ -24,8 +24,11 @@ main :is(#tasks,#notes,#areaItems,#nextAppointments,#fitnessList,#dailyList,.wor
   display:grid;
   grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));
   gap:12px;
-  align-items:start;
+  align-items:stretch;
 }
+/* Cartões da mesma linha compartilham altura; detalhes abertos ocupam a linha. */
+main :is(#dailyList,.workspace-record-grid) > details[open] {grid-column:1/-1}
+main .projectgrid {grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
 main :is(#upcoming,#priorities,#dayItems,#workItems) {display:grid;gap:10px}
 main :is(#upcoming,#priorities,#dayItems,#workItems,#tasks,#notes,#areaItems,#nextAppointments,#fitnessList,#dailyList,.workspace-record-grid) > .muted {grid-column:1/-1}
 main .item,main .priority-entry,main .finance-invoice-row,main .workspace-entry,main .finance-day {
@@ -97,7 +100,9 @@ main .finance-origin-summary .finance-detail {display:grid;grid-template-columns
 main .finance-origin-summary .finance-detail > div {
   min-width:0; border:1px solid var(--lp-edge);border-radius:13px;padding:13px;
   background:var(--lp-soft);
+  display:flex;flex-direction:column;align-items:flex-start;
 }
+main .finance-origin-summary .finance-detail > div > strong {margin-top:auto;align-self:flex-start}
 main .finance-origin-summary .finance-detail > div:last-child {background:var(--lp-deep);color:white;border-color:var(--lp-deep)}
 main .finance-origin-summary .finance-detail strong {font-size:clamp(.92rem,1.6vw,1.2rem)}
 main .finance-origin-summary .finance-detail span {margin-bottom:5px}
@@ -107,12 +112,20 @@ main .finance-origin-summary > .finance-fold,main .finance-fold {
 main .finance-origin-summary > .finance-fold > summary,main .finance-fold > summary {cursor:pointer;font-weight:700;padding:4px}
 main .finance-origin-summary > details > ul,main .finance-agenda > ul,main .finance-fold[data-ws-entry="expenses-fixed"] > ul {
   list-style:none;padding:0;margin:9px 0 0;display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:9px;align-items:start;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:9px;align-items:stretch;
 }
-main .finance-origin-summary details > ul > li,main .finance-agenda li,main .finance-fold[data-ws-entry="expenses-fixed"] > ul > li {
-  display:flex;align-items:flex-start;flex-wrap:wrap;justify-content:space-between;gap:8px;
+main .finance-origin-summary > details > ul > li,main .finance-agenda > ul > li,main .finance-fold[data-ws-entry="expenses-fixed"] > ul > li {
+  display:grid;grid-template-columns:minmax(0,1fr) fit-content(42%);
+  align-items:center;gap:8px;
   padding:12px;border:1px solid var(--lp-edge);border-radius:12px;background:var(--lp-surface);min-width:0;
 }
+main :is(.finance-origin-summary > details,.finance-agenda,.finance-fold[data-ws-entry="expenses-fixed"]) > ul > li:has(> .finance-check-target) {
+  grid-template-columns:26px minmax(0,1fr) fit-content(42%);
+}
+main :is(.finance-origin-summary > details,.finance-agenda,.finance-fold[data-ws-entry="expenses-fixed"]) > ul > li:has(> .finance-row-name > details[open]) {
+  grid-column:1/-1;align-items:start;
+}
+main :is(.finance-origin-summary > details,.finance-agenda,.finance-fold[data-ws-entry="expenses-fixed"]) > ul > li > strong {text-align:right;min-width:0}
 main :is(.finance-origin-summary,.finance-agenda,.finance-fold) li > .finance-row-name {flex:1 1 130px;min-width:0}
 main :is(.finance-origin-summary,.finance-agenda,.finance-fold) .finance-row-name > .workspace-entry {
   padding:0;border:0;border-radius:0;background:transparent;
