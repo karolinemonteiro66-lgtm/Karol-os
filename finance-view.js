@@ -33,6 +33,7 @@ function financeInvoiceCompositionMarkup(invoices) {
       <span class="finance-composition-caption">Compras da fatura${invoices.length>1?' · Venc. '+esc(fmt(parse(invoice.date))):''} (antes dos pagamentos)</span>
       <span class="finance-composition-single">Não parceladas <b data-invoice-single>${money(totals.single)}</b></span>
       <span class="finance-composition-installments">Parceladas <b data-invoice-installments>${money(totals.installments)}</b></span>
+      ${financeResponsibilityInvoiceSummary(invoice)}
     </span>`;
   }).join('');
 }
@@ -171,8 +172,8 @@ function renderFinanceInvoices(invoices, cards, month) {
       <small>${status} · Total ${money(invoice.total)} · Pago ${money(invoice.paid)} · Em aberto ${money(pending)}</small>
       <small>${closing ? 'Fecha ' + esc(fmt(parse(closing))) + ' · ' : ''}Vence ${esc(fmt(parse(invoice.date)))}</small>
       ${financeInvoiceCompositionMarkup([invoice])}</summary>
-      <ul>${invoice.charges.map(row=>`<li${financeInstallment(row)?' class="finance-installment-row"':''}>${esc(row.name)} ${financeInstallmentBadge(row)} · ${money(amountInCents(row.amount)*(row.cardRefund?-1:1))}
-      ${row.purchaseDate?' · Compra em '+esc(fmt(parse(row.purchaseDate))):''} ${workspaceButton('Editar','edit',row.id)}</li>`).join('')}
+      <ul>${invoice.charges.map(row=>`<li${financeInstallment(row)?' class="finance-installment-row"':''}>${esc(row.name)} ${financeInstallmentBadge(row)}${financeResponsibilityTag(row)} · ${money(amountInCents(row.amount)*(row.cardRefund?-1:1))}
+      ${row.purchaseDate?' · Compra em '+esc(fmt(parse(row.purchaseDate))):''} ${workspaceButton('Editar','edit',row.id)}${financeResponsibilityControls(row)}</li>`).join('')}
       ${invoice.payments.map(row=>`<li>Pagamento em ${esc(fmt(parse(row.realized)))} · ${money(amountInCents(row.amount))}
       ${row.quickInvoice?workspaceButton('Desfazer pagamento rápido','undoInvoice',row.id):''}</li>`).join('')}</ul>
       ${pending ? workspaceButton('Registrar pagamento','payInvoice',invoice.key) : ''}</details>

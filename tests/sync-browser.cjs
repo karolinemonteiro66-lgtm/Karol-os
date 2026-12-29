@@ -7,7 +7,7 @@ const path = require('node:path');
 
 async function startFixture(enableCloud = true) {
   const assets = new Set(['index.html','manifest.json','app.js','cloud.js','sync-model.js','pwa.js',
-    'pwa.css','planner-polish.css','sw.js','workspace-model.js','finance-view.js','workspace-ui.js','agenda-view.js','wishlist.js','schedule-rules.js','planner-extensions.js','planner-hub.js','planner-navigation.js','vendor/supabase.js','icons/karol-180.png','icons/karol-192.png','icons/karol-512.png']);
+    'pwa.css','planner-polish.css','sw.js','workspace-model.js','finance-view.js','finance-responsibility.js','workspace-ui.js','agenda-view.js','wishlist.js','schedule-rules.js','planner-extensions.js','planner-hub.js','planner-navigation.js','vendor/supabase.js','icons/karol-180.png','icons/karol-192.png','icons/karol-512.png']);
   const media = { '.html':'text/html', '.js':'text/javascript', '.json':'application/json',
     '.css':'text/css', '.png':'image/png' };
   let origin;
@@ -227,6 +227,20 @@ if (require.main === module) (async () => {
     });
     await focus(other.page);
     assert.equal(await other.page.evaluate(()=>data.wishes.some(row=>row.id==='photobetween') || data.workspace.some(row=>row.id==='quick-finance-test')),false);
+    // Metadados orçamentários usam o sync existente, sem tocar valores da despesa.
+    await one.page.evaluate(()=>{
+      data.workspace.push({id:'budget-sync-test',type:'finance',name:'Despesa de teste de divisão',direction:'Despesa',status:'Prevista',amount:'13.01',date:'2027-02-15'});
+      financeResponsibilityStore({enabled:true,assignments:{'budget-sync-test':{owner:'shared',payer:'karol',receipts:[{id:'r',date:'2026-12-29',amount:'2.00'}]}}});
+    });
+    await saved(one.page,'Sincronizado');
+    await focus(two.page);
+    await wait(two.page,()=>financeResponsibilityConfig().assignments?.['budget-sync-test']?.owner==='shared');
+    assert.equal(await two.page.evaluate(()=>financeResponsibilityConfig().assignments['budget-sync-test'].receipts[0].amount),'2.00');
+    const privateBudget=await role(db,a,db=>db.query("select payload from public.karol_records where collection='workspace' and record_id='budget-sync-test'"));
+    assert.equal(privateBudget.rows[0].payload.amount,'13.01');
+    assert.equal(privateBudget.rows[0].payload.status,'Prevista');
+    await focus(other.page);
+    assert.equal(await other.page.evaluate(()=>financeResponsibilityConfig().assignments?.['budget-sync-test']!==undefined),false);
     assert.deepEqual(errors,[]);
     console.log('PASS: dois navegadores e uma conta isolada com SDK real e PostgreSQL, migração local, merge por campo, edição/criação independente, reenvio e revisão seletiva de edição/exclusão.');
   } finally {

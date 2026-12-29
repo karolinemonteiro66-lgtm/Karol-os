@@ -181,3 +181,22 @@ main .finance-composition-caption {display:block;flex-basis:100%;color:#5c7468;f
 main .finance-invoice-composition > :is(.finance-composition-single,.finance-composition-installments) {display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:3px 6px;max-width:100%;padding:4px 7px;border-radius:8px;border:1px solid var(--lp-edge);background:var(--lp-soft);overflow-wrap:anywhere}
 main .finance-invoice-composition > .finance-composition-installments {background:#f9f4e6;border-color:#e8d8ac;color:#78581f}
 main .finance-invoice-composition b {font-weight:750;font-size:11px}
+
+/* Divisão pessoal: camada visual independente das quantias bancárias. */
+main .finance-resp-toggle {display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:12px 0;color:var(--lp-text)}
+main .finance-resp-toggle small,main .finance-resp-summary small,main .finance-resp-budget-balance small,main .finance-resp-control small,main .finance-resp-projection small {color:#536c61;line-height:1.45}
+main .finance-resp-summary,main .finance-resp-projection,main .finance-resp-budget-balance {border:1px solid var(--lp-edge);background:var(--lp-soft);border-radius:14px;padding:12px;margin:10px 0;min-width:0}
+main .finance-resp-summary h3,main .finance-resp-projection h4 {margin:0 0 10px}
+main .finance-resp-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:8px;margin-bottom:8px}
+main .finance-resp-metrics > div {display:flex;flex-direction:column;justify-content:space-between;gap:5px;border:1px solid var(--lp-edge);background:var(--lp-paper);border-radius:10px;padding:10px;min-width:0}
+main .finance-resp-metrics strong {color:var(--lp-deep);overflow-wrap:anywhere;font-size:1.05rem}
+main .finance-resp-summary > small,main .finance-resp-budget-balance small {display:block}
+main .finance-resp-projection > div {border-top:1px solid var(--lp-edge);padding:6px 0;display:grid;gap:4px}
+main .finance-resp-tag {display:inline-block;font-size:10px;vertical-align:middle;padding:2px 6px;border-radius:8px;background:#e1efe6;color:#165d40;margin-inline-start:5px;font-weight:700}
+main .finance-resp-tag.shared {background:#f1e5c0;color:#78581f} main .finance-resp-tag.caio {background:#e6e5f3;color:#514472} main .finance-resp-tag.review {background:#f9eadb;color:#80562c}
+main .finance-resp-control {display:grid;gap:5px;margin:7px 0;padding:8px;border:1px solid var(--lp-edge);background:var(--lp-paper);border-radius:9px;min-width:0}
+main .finance-resp-control button {font-size:11px;white-space:normal;max-width:100%;padding:6px 8px;min-height:32px;text-align:center}
+main .finance-resp-options {display:flex;flex-wrap:wrap;gap:5px;align-items:center;min-width:0}
+main .finance-resp-payer > span {flex-basis:100%;font-size:11px}
+main .finance-resp-control button.finance-resp-selected {background:var(--lp-deep);color:white}
+main .finance-resp-invoice {flex-basis:100%;color:var(--lp-text);overflow-wrap:anywhere}
