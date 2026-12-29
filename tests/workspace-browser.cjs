@@ -275,8 +275,25 @@ async function fillWorkspace(page, selector, fields) {
     await page.locator('[data-finance-section="cards"]').click();
     await page.locator('[data-pay-invoice]').click();
     assert.equal(await page.evaluate(()=>workspaceRecords('cardPayment').filter(row=>row.quickInvoice && row.status!=='Cancelada').length),1);
+    await page.locator('[data-finance-section="expenses"]').click();
+    assert.equal(await expenseCard.count(),0,'Fatura quitada não deve aparecer em Todas');
+    await page.locator('#financeStatus').selectOption('Prevista');
+    assert.equal(await expenseCard.count(),0,'Fatura quitada não deve aparecer em Pendentes');
+    await page.locator('#financeStatus').selectOption('Realizada');
+    assert.equal(await expenseCard.count(),0,'Histórico de faturas pagas fica em Cartões');
+    await page.locator('#financeStatus').selectOption('');
+    await page.locator('[data-finance-section="overview"]').click();
+    assert.equal(await overviewCard.count(),0,'Faturas quitadas não aparecem como grupos em aberto');
+    assert.match(await page.locator('.finance-origin-summary .finance-detail').textContent(), /Compras nos cartões[^\d]*40,00/);
+    await page.locator('[data-finance-section="cards"]').click();
+    assert.equal(await page.locator('[data-undo-invoice]').count(),1,'Pagamento preservado no histórico');
     await page.locator('[data-undo-invoice]').click();
     assert.equal(await page.evaluate(()=>workspaceRecords('cardPayment').filter(row=>row.quickInvoice && row.status==='Cancelada').length),1);
+    await page.locator('[data-finance-section="expenses"]').click();
+    await page.locator('#financeStatus').selectOption('Prevista');
+    assert.equal(await expenseCard.count(),1,'Desfazer pagamento reabre a fatura');
+    await page.locator('#financeStatus').selectOption('');
+    await page.locator('[data-finance-section="cards"]').click();
     await page.locator('summary').filter({hasText:'Cartão de teste ·'}).click();
     await fillWorkspace(page,'#workspaceFinance [data-workspace-action="payInvoice"]',{amount:'40.00',realized:day});
     const moneyCheck = await page.evaluate(()=>{
@@ -537,4 +554,5 @@ async function fillWorkspace(page, selector, fields) {
     await new Promise(resolve=>fixture.server.close(resolve));
   }
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
 

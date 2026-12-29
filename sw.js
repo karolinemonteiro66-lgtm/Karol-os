@@ -1,6 +1,6 @@
 // Altere a revisão em toda publicação que modificar arquivos do aplicativo.
 const prefix = `karol-os:${self.registration.scope}:`;
-const revision = '4.1.56-finance-card-repair';
+const revision = '4.1.57-finance-invoice-status';
 const cacheName = prefix + revision;
 const scope = new URL(self.registration.scope);
 const shell = new URL('index.html', scope).href;
@@ -56,4 +56,5 @@ self.addEventListener('fetch', event => {
     return (await cache.match(request)) || fetch(request);
   })());
 });
+
 

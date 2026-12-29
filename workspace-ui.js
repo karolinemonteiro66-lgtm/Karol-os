@@ -581,30 +581,40 @@ function financeCheck(row) {
     ${checked?'checked':''} ${checked&&!row.quickSettlement?'disabled':''}></label>`;
 }
 
-function financeTransactions(rows,income,cards=[]) {
+function financeTransactions(rows,income,cards=[],invoices=[]) {
   const order = {date:(a,b)=>(a.date||'').localeCompare(b.date||''),value:(a,b)=>amountInCents(b.amount)-amountInCents(a.amount),
     category:(a,b)=>(a.category||'').localeCompare(b.category||'','pt-BR')};
   const day = today();
   const nextWeek = parse(day);
   nextWeek.setDate(nextWeek.getDate()+7);
-  const selected = rows.filter(row=>Boolean(row.archived)===workspaceHidden.has('finance') && (
-    !financeStatus || financeStatus===row.status || row.status==='Prevista' && row.date &&
-    (financeStatus==='late' && row.date<day || financeStatus==='soon' && row.date>=day && row.date<=iso(nextWeek))
-  )).sort(order[financeOrder]);
+  const matchesStatus = (status,date) => !financeStatus || financeStatus===status ||
+    status==='Prevista' && date && (financeStatus==='late' && date<day ||
+      financeStatus==='soon' && date>=day && date<=iso(nextWeek));
+  const invoiceByKey = new Map(invoices.map(invoice=>[invoice.key,invoice]));
   const cardNames = new Map(cards.map(card=>[card.id,card.name]));
   const grouped = new Map();
   const standalone = [];
-  for (const row of selected) {
+  for (const row of rows.filter(row=>Boolean(row.archived)===workspaceHidden.has('finance')).sort(order[financeOrder])) {
     if (!income && row.cardId) {
-      const key = JSON.stringify([row.cardId,(row.date||'').slice(0,7)]);
-      if (!grouped.has(key)) grouped.set(key,{cardId:row.cardId,month:(row.date||'').slice(0,7),rows:[]});
-      grouped.get(key).rows.push(row);
-    } else standalone.push(row);
+      // A compra conserva seu status original; quem determina a pendência é a fatura.
+      // Faturas quitadas ou sem saldo são consultadas exclusivamente em Cartões.
+      const invoice = invoiceByKey.get(JSON.stringify([row.cardId,row.date]));
+      if (row.status==='Cancelada' || !invoice || invoice.total<=invoice.paid ||
+          !matchesStatus('Prevista',invoice.date)) continue;
+      const month = invoice.date.slice(0,7);
+      const key = JSON.stringify([row.cardId,month]);
+      if (!grouped.has(key)) grouped.set(key,{cardId:row.cardId,month,rows:[],invoices:new Map()});
+      const group = grouped.get(key);
+      group.rows.push(row);
+      group.invoices.set(invoice.key,invoice);
+    } else if (matchesStatus(row.status,row.date)) standalone.push(row);
   }
   const items = standalone.map(row=>({kind:'single',row,date:row.date,amount:amountInCents(row.amount),category:row.category}));
   for (const group of grouped.values()) {
-    group.total=group.rows.filter(row=>row.status!=='Cancelada').reduce((sum,row)=>sum+amountInCents(row.amount)*(row.cardRefund?-1:1),0);
-    group.date=group.rows.map(row=>row.date||'').sort()[0]||'';
+    const bills = [...group.invoices.values()];
+    group.total=bills.reduce((sum,invoice)=>sum+Math.max(0,invoice.total-invoice.paid),0);
+    group.paid=bills.reduce((sum,invoice)=>sum+invoice.paid,0);
+    group.date=bills.map(invoice=>invoice.date).sort()[0]||'';
     items.push({kind:'card',group,date:group.date,amount:group.total,category:cardNames.get(group.cardId)||''});
   }
   items.sort(financeOrder==='value' ? (a,b)=>b.amount-a.amount : order[financeOrder]);
@@ -616,11 +626,12 @@ function financeTransactions(rows,income,cards=[]) {
       ['late','Atrasadas'],['soon','Próximas do vencimento']].map(([key,label])=>`<option value="${key}" ${financeStatus===key?'selected':''}>${label}</option>`).join('')}</select></label>
     <label>Ordenar por<select id="financeOrder">${[['date','Data'],['value','Valor'],['category','Categoria']]
       .map(([key,label])=>`<option value="${key}" ${financeOrder===key?'selected':''}>${label}</option>`).join('')}</select></label></div>
+    ${income?'':'<p class="muted">Aqui aparecem apenas faturas de cartão em aberto. Consulte as faturas pagas na aba Cartões.</p>'}
     <div class="finance-agenda"><ul>${items.map(item=>item.kind==='single'
       ? `<li>${financeCheck(item.row)}<div class="finance-row-name">${workspaceEntry(item.row)}</div><strong>${money(item.amount)}</strong></li>`
       : `<li><div class="finance-row-name"><details class="workspace-entry" data-ws-entry="${esc('card-group:'+item.group.cardId+':'+item.group.month)}">
         <summary><strong>💳 ${esc(cardNames.get(item.group.cardId)||'Cartão arquivado')}</strong>
-        <small>${esc(item.group.month)} · ${item.group.rows.length} lançamento(s) · Clique para ver as compras</small></summary>
+        <small>${esc(item.group.month)} · ${item.group.rows.length} lançamento(s) · Em aberto${item.group.paid ? " · Pago parcialmente: "+money(item.group.paid) : ""} · Clique para ver as compras</small></summary>
         <div class="finance-agenda"><ul>${item.group.rows.map(row=>`<li><div class="finance-row-name">${workspaceEntry(row)}</div><strong>${money(amountInCents(row.amount)*(row.cardRefund?-1:1))}</strong></li>`).join('')}</ul></div>
         </details></div><strong>${money(item.amount)}</strong></li>`).join('')}</ul>
       ${items.length?'':'<p class="muted">Nenhum lançamento neste filtro.</p>'}</div>`;
@@ -716,7 +727,7 @@ function financePanel() {
   ].map(([key,label]) => `<button type="button" class="${key===financeSection?'':'alt'}" data-finance-section="${key}" aria-pressed="${key===financeSection}">${label}</button>`).join('')}</nav>`;
   if (financeSection === 'income' || financeSection === 'expenses') {
     const income = financeSection === 'income';
-    return nav + monthPicker + financeTransactions(rows.filter(row=>income ? row.direction==='Receita' : row.direction!=='Receita'),income,cards);
+    return nav + monthPicker + financeTransactions(rows.filter(row=>income ? row.direction==='Receita' : row.direction!=='Receita'),income,cards,invoices);
   }
   if (financeSection === 'cards') return nav + monthPicker + financeCardOverview(cards,invoices,month) + renderFinanceInvoices(invoices,cards,month) +
     `<div class="rowbtn">${workspaceButton('Cadastrar novo cartão','create','','card')}</div>
@@ -757,12 +768,18 @@ function financePanel() {
     (row.amount==='' || row.amount==null)).reduce((sum,row)=>sum+amountInCents(row.estimatedAmount),0);
   const cardsById = new Map(cards.map(card=>[card.id,card.name]));
   const cardGroups = new Map();
+  const openInvoices = new Map(invoices.filter(invoice=>invoice.total>invoice.paid && invoice.date.startsWith(month))
+    .map(invoice=>[invoice.key,invoice]));
   for (const row of cardExpenses) {
-    if (!cardGroups.has(row.cardId)) cardGroups.set(row.cardId,[]);
-    cardGroups.get(row.cardId).push(row);
+    const invoice = openInvoices.get(JSON.stringify([row.cardId,row.date]));
+    if (!invoice) continue;
+    if (!cardGroups.has(row.cardId)) cardGroups.set(row.cardId,{rows:[],invoices:new Map()});
+    const group = cardGroups.get(row.cardId);
+    group.rows.push(row);
+    group.invoices.set(invoice.key,invoice);
   }
-  const expenseGroup = (key,label,items) => `<details class="finance-fold workspace-entry" data-ws-entry="${esc('origin:'+month+':'+key)}">
-    <summary>${esc(label)} · ${money(sumExpense(items))} · ${items.length} lançamento(s)</summary>
+  const expenseGroup = (key,label,items,remaining) => `<details class="finance-fold workspace-entry" data-ws-entry="${esc('origin:'+month+':'+key)}">
+    <summary>${esc(label)} · ${remaining==null ? money(sumExpense(items)) : "Em aberto: "+money(remaining)} · ${items.length} lançamento(s)</summary>
     <ul>${items.map(row=>`<li><div class="finance-row-name">${workspaceEntry(row)}</div><strong>${row.amountKind==='variable' && !row.amountConfirmed && (row.amount==='' || row.amount==null)
       ? (row.estimatedAmount ? 'Estimado: '+money(amountInCents(row.estimatedAmount)) : 'A definir')
       : money(amountInCents(row.amount)*(row.cardRefund?-1:1))}</strong></li>`).join('')}</ul>
@@ -774,7 +791,9 @@ function financePanel() {
     ${pendingEstimate? `<p class="muted">Contas variáveis ainda sem valor confirmado: estimativa adicional de ${money(pendingEstimate)} (não incluída no total).</p>`:''}
     ${expenseGroup('fixed','Despesas fixas',fixedExpenses)}
     ${expenseGroup('other','Outras despesas',otherExpenses)}
-    ${[...cardGroups].map(([cardId,items])=>expenseGroup('card:'+cardId,'💳 '+(cardsById.get(cardId)||'Cartão arquivado'),items)).join('')}
+    <p class="muted">O total de compras inclui faturas pagas; abaixo aparecem apenas os cartões em aberto. Histórico completo em Cartões.</p>
+    ${[...cardGroups].map(([cardId,group])=>expenseGroup('card:'+cardId,'💳 '+(cardsById.get(cardId)||'Cartão arquivado'),group.rows,
+      [...group.invoices.values()].reduce((sum,invoice)=>sum+Math.max(0,invoice.total-invoice.paid),0))).join('')}
   </section>`;
   const projection = [1,2,3].map(offset=>{
     const target = datePlusMonths(month+'-01',offset).slice(0,7);
@@ -1197,4 +1216,5 @@ document.addEventListener('DOMContentLoaded',() => {
   setInterval(update,30000);
   window.addEventListener('focus',update);
 });
+
 
