@@ -211,6 +211,9 @@ if (require.main === module) (async () => {
     await two.page.evaluate(() => changeTab('financas'));
     await two.page.getByRole('checkbox',{name:'Marcar como paga: Conta entre aparelhos'}).click();
     await saved(two.page,'Sincronizado');
+    const serverFinance = await role(db,a,db=>db.query("select payload,revision,change_id from public.karol_records where collection='workspace' and record_id='quick-finance-test'"));
+    assert.equal(serverFinance.rows[0]?.payload?.status,'Realizada', 'A baixa precisa estar gravada no servidor antes de testar outro aparelho');
+    console.log('DIAGNOSTICO_FINANCE',JSON.stringify({server:serverFinance.rows[0],one:await one.page.evaluate(()=>({cursor:sync?.cursor,version:sync?.versions?.[JSON.stringify(['workspace','quick-finance-test'])],queue:sync?.queue?.length,status:document.querySelector('#status')?.textContent}))}));
     await focus(one.page);
     // A confirmação remota pode chegar após o primeiro foco enquanto outro ciclo de sync termina.
     // Repetir a solicitação de atualização sem modificar os dados do usuário.
