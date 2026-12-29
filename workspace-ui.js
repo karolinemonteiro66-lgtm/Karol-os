@@ -581,6 +581,23 @@ function financeCheck(row) {
     ${checked?'checked':''} ${checked&&!row.quickSettlement?'disabled':''}></label>`;
 }
 
+// A recorrência da conta e a variabilidade do valor são independentes.
+function isFixedExpense(row) {
+  if (row.cardId || row.direction==='Receita') return false;
+  const category = financeOptionKey(String(row.category||''));
+  return row.nature==='Fixo' || /^despesas? fixas?$/i.test(category) ||
+    (row.nature==='Variável' && row.cadence==='Mensal') ||
+    (row.amountKind==='variable' && Boolean(row.series || row.seriesId));
+}
+
+function financeExpenseValue(row) {
+  if (row.amountKind==='variable' && !row.amountConfirmed && (row.amount==='' || row.amount==null)) {
+    const estimate = amountInCents(row.estimatedAmount);
+    return estimate ? 'Estimado: '+money(estimate) : 'A definir';
+  }
+  return money(amountInCents(row.amount)*(row.cardRefund?-1:1));
+}
+
 function financeTransactions(rows,income,cards=[],invoices=[]) {
   const order = {date:(a,b)=>(a.date||'').localeCompare(b.date||''),value:(a,b)=>amountInCents(b.amount)-amountInCents(a.amount),
     category:(a,b)=>(a.category||'').localeCompare(b.category||'','pt-BR')};
@@ -609,14 +626,6 @@ function financeTransactions(rows,income,cards=[],invoices=[]) {
       group.invoices.set(invoice.key,invoice);
     } else if (matchesStatus(row.status,row.date)) standalone.push(row);
   }
-  // Na aba Despesas, reunir contas mensais de valor fixo e variável.
-  const fixedNames = /^(conta de agua|conta de luz|internet karol)$/i;
-  const isMonthlyFixed = row => row.nature==='Fixo' ||
-    (!row.cardId && (
-      fixedNames.test(String(row.name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()) ||
-      (row.nature==='Variável' && row.cadence==='Mensal') ||
-      /despesas? fixas?/i.test(String(row.category||''))
-    ));
   const items = standalone.map(row=>({kind:'single',row,date:row.date,amount:amountInCents(row.amount),category:row.category}));
   for (const group of grouped.values()) {
     const bills = [...group.invoices.values()];
@@ -626,9 +635,9 @@ function financeTransactions(rows,income,cards=[],invoices=[]) {
     items.push({kind:'card',group,date:group.date,amount:group.total,category:cardNames.get(group.cardId)||''});
   }
   items.sort(financeOrder==='value' ? (a,b)=>b.amount-a.amount : order[financeOrder]);
-  const fixedItems = income ? [] : items.filter(item=>item.kind==='single' && isMonthlyFixed(item.row));
+  const fixedItems = income ? [] : items.filter(item=>item.kind==='single' && isFixedExpense(item.row));
   const otherItems = income ? items : items.filter(item=>!fixedItems.includes(item));
-  const fixedGroup = fixedItems.length ? `<details class="finance-fold" open><summary>Despesas fixas · ${money(fixedItems.reduce((sum,item)=>sum+item.amount,0))} · ${fixedItems.length} lançamento(s)</summary><ul>${fixedItems.map(item=>`<li>${financeCheck(item.row)}<div class="finance-row-name">${workspaceEntry(item.row)}</div><strong>${money(item.amount)}</strong></li>`).join('')}</ul></details>` : '';
+  const fixedGroup = fixedItems.length ? `<details class="finance-fold workspace-entry" data-ws-entry="expenses-fixed" open><summary>Despesas fixas · ${money(fixedItems.reduce((sum,item)=>sum+item.amount,0))} · ${fixedItems.length} lançamento(s)</summary><ul>${fixedItems.map(item=>`<li>${financeCheck(item.row)}<div class="finance-row-name">${workspaceEntry(item.row)}</div><strong>${financeExpenseValue(item.row)}</strong></li>`).join('')}</ul></details>` : '';
   return `<h3>${income?'Receitas':'Despesas'}</h3><div class="rowbtn">
     ${workspaceButton(income?'Nova receita':'Nova despesa','create','','finance')}
     ${workspaceButton(workspaceHidden.has('finance')?'Ver ativos':'Ver arquivados','showArchive','','finance')}</div>
@@ -639,7 +648,7 @@ function financeTransactions(rows,income,cards=[],invoices=[]) {
       .map(([key,label])=>`<option value="${key}" ${financeOrder===key?'selected':''}>${label}</option>`).join('')}</select></label></div>
     ${income?'':'<p class="muted">Aqui aparecem apenas faturas de cartão em aberto. Consulte as faturas pagas na aba Cartões.</p>'}
     ${fixedGroup}<div class="finance-agenda"><ul>${otherItems.map(item=>item.kind==='single'
-      ? `<li>${financeCheck(item.row)}<div class="finance-row-name">${workspaceEntry(item.row)}</div><strong>${money(item.amount)}</strong></li>`
+      ? `<li>${financeCheck(item.row)}<div class="finance-row-name">${workspaceEntry(item.row)}</div><strong>${financeExpenseValue(item.row)}</strong></li>`
       : `<li><div class="finance-row-name"><details class="workspace-entry" data-ws-entry="${esc('card-group:'+item.group.cardId+':'+item.group.month)}">
         <summary><strong>💳 ${esc(cardNames.get(item.group.cardId)||'Cartão arquivado')}</strong>
         <small>${esc(item.group.month)} · ${item.group.rows.length} lançamento(s) · Em aberto${item.group.paid ? " · Pago parcialmente: "+money(item.group.paid) : ""} · Clique para ver as compras</small></summary>
@@ -768,15 +777,6 @@ function financePanel() {
   const monthExpenses = ledger.filter(row => row.direction==='Despesa' && row.status!=='Cancelada' &&
     !row.archived && row.date?.startsWith(month));
   const directExpenses = monthExpenses.filter(row=>!row.cardId);
-  // Recorrência é independente da variação do valor: água, luz e internet
-  // continuam sendo contas fixas mesmo quando o valor mensal é variável.
-  const isFixedExpense = row => row.nature==='Fixo' ||
-    (!row.cardId && row.direction!=='Receita' && (
-      /^(conta de agua|conta de luz|internet karol)$/i.test(
-        String(row.name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()) ||
-      (row.nature==='Variável' && row.cadence==='Mensal') ||
-      /despesas? fixas?/i.test(String(row.category||''))
-    ));
   const fixedExpenses = directExpenses.filter(isFixedExpense);
   const otherExpenses = directExpenses.filter(row=>!isFixedExpense(row));
   const cardExpenses = monthExpenses.filter(row=>row.cardId);
@@ -798,11 +798,9 @@ function financePanel() {
     group.rows.push(row);
     group.invoices.set(invoice.key,invoice);
   }
-  const expenseGroup = (key,label,items,remaining) => `<details class="finance-fold workspace-entry" data-ws-entry="${esc('origin:'+month+':'+key)}">
+  const expenseGroup = (key,label,items,remaining) => `<details class="finance-fold workspace-entry" data-ws-entry="${esc('origin:'+month+':'+key)}" ${key==='fixed' ? 'open' : ''}>
     <summary>${esc(label)} · ${remaining==null ? money(sumExpense(items)) : "Em aberto: "+money(remaining)} · ${items.length} lançamento(s)</summary>
-    <ul>${items.map(row=>`<li><div class="finance-row-name">${workspaceEntry(row)}</div><strong>${row.amountKind==='variable' && !row.amountConfirmed && (row.amount==='' || row.amount==null)
-      ? (row.estimatedAmount ? 'Estimado: '+money(amountInCents(row.estimatedAmount)) : 'A definir')
-      : money(amountInCents(row.amount)*(row.cardRefund?-1:1))}</strong></li>`).join('')}</ul>
+    <ul>${items.map(row=>`<li><div class="finance-row-name">${workspaceEntry(row)}</div><strong>${financeExpenseValue(row)}</strong></li>`).join('')}</ul>
     ${items.length?'':'<p class="muted">Nenhum lançamento.</p>'}</details>`;
   const expenseSummary = `<section class="finance-origin-summary"><h3>Despesas do mês por origem</h3>
     <div class="finance-detail">${figure('Despesas fixas fora do cartão',fixedTotal)}
@@ -867,7 +865,7 @@ function renderWorkspace() {
   const settings = workspaceRecords('workspaceSettings')[0] || {};
   $('workspaceFollow').closest('details').hidden = Boolean(settings.hideFollow);
   $('workspaceOpportunities').closest('details').hidden = Boolean(settings.hideOpportunities);
-  const open = new Set([...document.querySelectorAll('.workspace-entry[data-ws-entry][open]')].map(node => node.dataset.wsEntry));
+  const open = new Map([...document.querySelectorAll('.workspace-entry[data-ws-entry]')].map(node => [node.dataset.wsEntry,node.open]));
   if (tab==='areas' || tab==='trabalho') {
   const opportunities = workspaceRecords('opportunity').filter(row => !row.archived);
   if (tab==='areas') {
@@ -920,7 +918,7 @@ function renderWorkspace() {
       <p class="muted">Consultas, exames, vacinas e outros dados de saúde aguardam validação específica de segurança.</p>
       ${babyPlanningPanel()}`;
   }
-  for (const node of document.querySelectorAll('.workspace-entry[data-ws-entry]')) node.open = open.has(node.dataset.wsEntry);
+  for (const node of document.querySelectorAll('.workspace-entry[data-ws-entry]')) if (open.has(node.dataset.wsEntry)) node.open = open.get(node.dataset.wsEntry);
   renderWorkspaceReminders();
 }
 

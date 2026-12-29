@@ -59,7 +59,18 @@ for(const file of ['workspace-model.js','finance-view.js','workspace-ui.js']) vm
     await settleFinance('Fixa',true);
     const paid=data.workspace.find(r=>r.id==='Fixa').status;
     await settleFinance('Fixa',false);
-    return {overview,expenses,sorted,cards,afterPaid,pending,paidFilter,soon,late,overviewAfterPaid,history,reopened,nextMonth,actualLate,paid,undone:data.workspace.find(r=>r.id==='Fixa').status,saved};
+    const undone=data.workspace.find(r=>r.id==='Fixa').status;
+    // O formato das seis séries mensais cadastrado no Planner: apenas dados fictícios de teste.
+    const bills = ['Água','Luz','Internet móvel','Internet casa','Convênio','Mensalidade'].map((name,index) =>
+      make(name,index<3?'':'20',index<3?'Variável':'Fixo',{date:'2027-02-20',category:'DESPESA FIXA',
+        cadence:'Mensal',series:'parent-'+index,amountKind:index<3?'variable':'fixed',
+        estimatedAmount:index===0?'30':'',amountConfirmed:index>=3}));
+    data.workspace=bills.concat(make('Outra avulsa','10','Variável',{date:'2027-02-20'}));
+    financeMonth='2027-02'; financeSection='overview'; financeStatus='';
+    const fixedOverview=financePanel();
+    financeSection='expenses'; const fixedList=financePanel();
+    financeStatus='Realizada'; const fixedPaid=financePanel();
+    return {overview,expenses,sorted,cards,afterPaid,pending,paidFilter,soon,late,overviewAfterPaid,history,reopened,nextMonth,actualLate,paid,undone,saved,fixedOverview,fixedList,fixedPaid};
   })()`,context);
   const norm=s=>s.replace(/\u00a0/g,' ');
   const overview=norm(result.overview);
@@ -99,6 +110,15 @@ for(const file of ['workspace-model.js','finance-view.js','workspace-ui.js']) vm
   assert.equal(result.paid,'Realizada');
   assert.equal(result.undone,'Prevista');
   assert.equal(result.saved,2);
+  for (const html of [result.fixedOverview,result.fixedList]){
+    assert.match(norm(html),/Despesas fixas · R\$ 60,00 · 6 lançamento/);
+    assert.match(html,/Estimado: R\$[^0-9]*30,00/);
+    assert.match(html,/A definir/);
+    assert.match(html,/Outra avulsa/);
+  }
+  assert.match(result.fixedOverview,/origin:2027-02:fixed" open/);
+  assert.doesNotMatch(result.fixedPaid,/Despesas fixas ·/);
+
   console.log('PASS: totais por origem, faturas sem dupla contagem, agrupamento mensal, estorno, estimativas separadas, ordenação e baixa/desfazer.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 
