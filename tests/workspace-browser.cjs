@@ -45,6 +45,29 @@ async function fillWorkspace(page, selector, fields) {
     }
     await page.setViewportSize({width:390,height:844});
 
+    // Pilhas de cartões fora das grades: coordenadas reais em três larguras.
+    await page.evaluate(()=>{
+      const d=today(),base={type:'finance',direction:'Receita',status:'Prevista',date:d,amount:'10.00',companyKey:company};
+      data.workspace.push({...base,id:'spacing-fee-1',name:'Honorário de teste 1'},{...base,id:'spacing-fee-2',name:'Honorário de teste 2'});
+      data.events.push({id:'spacing-event-1',name:'Consulta de teste 1',date:d,area:'Matteo'}, {id:'spacing-event-2',name:'Consulta de teste 2',date:d,area:'Matteo'});
+      changeTab('trabalho');renderWorkspace();
+    });
+    async function assertStackGap(selector) {
+      const cards=page.locator(selector);
+      assert.equal(await cards.count(),2,'dois cartões na pilha');
+      for(const width of [390,768,1440]) {
+        await page.setViewportSize({width,height:844});
+        const bounds=await cards.evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return {top:r.top,bottom:r.bottom,width:r.width};}));
+        assert.ok(bounds.every(r=>r.width>0),'cartões visíveis');
+        assert.ok(bounds[1].top-bounds[0].bottom>=9,'separação vertical mínima em '+width);
+      }
+    }
+    await assertStackGap('#workspaceCompanyDetails > [data-ws-entry^="spacing-fee-"]');
+    await page.evaluate(()=>{area='Matteo';changeTab('areas');renderWorkspace();});
+    await assertStackGap('#workspaceBabyBody > .item:has([data-id^="spacing-event-"])');
+    await page.evaluate(()=>{data.workspace=data.workspace.filter(r=>!r.id.startsWith('spacing-fee-'));data.events=data.events.filter(r=>!r.id.startsWith('spacing-event-'));changeTab('inicio');render();});
+    await page.setViewportSize({width:390,height:844});
+
     const {day, later, near} = await page.evaluate(()=>{
       const shifted = (start,delta)=>{const date=parse(start);date.setDate(date.getDate()+delta);return iso(date);};
       const day=today();
