@@ -23,6 +23,16 @@ const {startFixture}=require('./sync-browser.cjs');
   await page.locator('#lpShiftEnd').fill('02:00');
   await page.locator('#lpShiftForm button').click();
   assert.match(await page.locator('#lpShiftList').textContent(),/Pessoa fictícia/);
+  // Retorna um segundo turno e uma segunda folga em listas de cartões reais.
+  await page.locator('#lpShiftDate').fill('2027-02-02');
+  await page.locator('#lpShiftForm button').click();
+  const shiftCards=page.locator('#lpShiftList > .item');
+  assert.equal(await shiftCards.count(),2);
+  for(const width of [390,768,1440]){
+   await page.setViewportSize({width,height:844});
+   const bounds=await shiftCards.evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return {top:r.top,bottom:r.bottom,width:r.width};}));
+   assert.ok(bounds.every(r=>r.width>0)&&bounds[1].top-bounds[0].bottom>=9,'intervalo vertical de escala em '+width);
+  }
   await navigate('areas');
   await page.locator('#areaButtons button').getByText('Matteo',{exact:true}).click();
   await page.locator('#lpAreaPhotoManage').click();
