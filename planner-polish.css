@@ -155,3 +155,8 @@ main .lp-calendar-day,main .calday,main .day {border-radius:12px}
   main .finance-snapshot {grid-template-columns:1fr!important}
   main .finance-flow-link {text-align:left}
 }
+
+/* Espaço consistente entre cartões em pilhas, sem duplicar o gap das grades. */
+main :is(#lpLeaveList,#lpShiftList) {display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+main #workspaceCompanyDetails > :is(button,.workspace-entry) + .workspace-entry,
+main #workspaceBabyBody > :is(button,.item) + .item {margin-block-start:10px}

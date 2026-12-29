@@ -23,6 +23,24 @@ const {startFixture}=require('./sync-browser.cjs');
   await page.locator('#lpShiftEnd').fill('02:00');
   await page.locator('#lpShiftForm button').click();
   assert.match(await page.locator('#lpShiftList').textContent(),/Pessoa fictícia/);
+  // Dados exclusivamente da fixture: dois turnos e duas folgas nas listas reais.
+  await page.evaluate(()=>{
+   const existing=data.workspace.find(r=>r.type==='shift');
+   const month=today().slice(0,7);
+   data.workspace.push({...existing,id:'spacing-shift-2',date:'2027-02-02'},
+    {id:'spacing-leave-1',type:'shiftLeave',name:'Folga',companyId:'co-test',staffId:'staff-test',reason:'Folga',date:month+'-01'},
+    {id:'spacing-leave-2',type:'shiftLeave',name:'Folga',companyId:'co-test',staffId:'staff-test',reason:'Folga',date:month+'-02'});
+   render();
+  });
+  for(const selector of ['#lpShiftList > .item','#lpLeaveList > .item']){
+   const cards=page.locator(selector);
+   assert.equal(await cards.count(),2);
+   for(const width of [390,768,1440]){
+    await page.setViewportSize({width,height:844});
+    const bounds=await cards.evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return {top:r.top,bottom:r.bottom,width:r.width};}));
+    assert.ok(bounds.every(r=>r.width>0)&&bounds[1].top-bounds[0].bottom>=9,'intervalo vertical em '+selector+' / '+width);
+   }
+  }
   await navigate('areas');
   await page.locator('#areaButtons button').getByText('Matteo',{exact:true}).click();
   await page.locator('#lpAreaPhotoManage').click();
