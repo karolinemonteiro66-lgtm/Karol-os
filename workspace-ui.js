@@ -603,11 +603,11 @@ function financeTransactions(rows,income,cards=[]) {
   }
   const items = standalone.map(row=>({kind:'single',row,date:row.date,amount:amountInCents(row.amount),category:row.category}));
   for (const group of grouped.values()) {
-    group.total=group.rows.reduce((sum,row)=>sum+amountInCents(row.amount)*(row.cardRefund?-1:1),0);
+    group.total=group.rows.filter(row=>row.status!=='Cancelada').reduce((sum,row)=>sum+amountInCents(row.amount)*(row.cardRefund?-1:1),0);
     group.date=group.rows.map(row=>row.date||'').sort()[0]||'';
     items.push({kind:'card',group,date:group.date,amount:group.total,category:cardNames.get(group.cardId)||''});
   }
-  items.sort(order[financeOrder]);
+  items.sort(financeOrder==='value' ? (a,b)=>b.amount-a.amount : order[financeOrder]);
   return `<h3>${income?'Receitas':'Despesas'}</h3><div class="rowbtn">
     ${workspaceButton(income?'Nova receita':'Nova despesa','create','','finance')}
     ${workspaceButton(workspaceHidden.has('finance')?'Ver ativos':'Ver arquivados','showArchive','','finance')}</div>
@@ -625,6 +625,33 @@ function financeTransactions(rows,income,cards=[]) {
         </details></div><strong>${money(item.amount)}</strong></li>`).join('')}</ul>
       ${items.length?'':'<p class="muted">Nenhum lançamento neste filtro.</p>'}</div>`;
 }
+async function settleFinance(id, checked, expectedToken) {
+  if (location.origin === 'https://karolinemonteiro66-lgtm.github.io' &&
+      (!sync || sync.user !== cloudUser?.id || !await checkWorkspaceAccess(sync.user))) { renderWorkspace(); return; }
+  const row = workspaceRecords('finance').find(record=>record.id===id);
+  if (!row || row.archived || row.cardId || amountInCents(row.amount)<=0) return renderWorkspace();
+  if (checked && row.status==='Prevista') {
+    row.quickSettlement = { id:uid(), previous:row.realized || '', day:today(), amount:row.amount };
+    row.realized = row.quickSettlement.day;
+    row.status = 'Realizada';
+    financeUndo = { id, token:row.quickSettlement.id };
+  } else if (!checked && row.status==='Realizada' && row.quickSettlement &&
+      (!expectedToken || row.quickSettlement.id===expectedToken) &&
+      row.realized===row.quickSettlement.day && row.amount===row.quickSettlement.amount) {
+    row.status = 'Prevista';
+    row.realized = row.quickSettlement.previous;
+    delete row.quickSettlement;
+    financeUndo = null;
+  } else return renderWorkspace();
+  row.updated = new Date().toISOString();
+  save();
+  if (!storageFailed) {
+    $('financeFeedback').hidden = false;
+    $('financeFeedbackText').textContent = checked ? (row.direction==='Receita'?'Receita recebida.':'Despesa paga.') : 'Baixa desfeita.';
+    $('financeUndo').hidden = !financeUndo;
+  }
+}
+
 function futureFinanceRows(record, parent) {
   const ledger = workspaceRecords('finance');
   const invoices = financeInvoices(ledger,workspaceRecords('cardPayment'));
@@ -676,8 +703,8 @@ function financePanel() {
   const cards = workspaceRecords('card');
   const invoices = financeInvoices(ledger,workspaceRecords('cardPayment'));
   const cashEntries = financeCashEntries(ledger,invoices);
-  const rows = ledger.filter(record => record.date?.startsWith(month) || record.realized?.startsWith(month) ||
-    !record.cardId && record.purchaseDate?.startsWith(month) && !record.series);
+  const rows = ledger.filter(record => record.date?.startsWith(month) || !record.cardId &&
+    (record.realized?.startsWith(month) || record.purchaseDate?.startsWith(month) && !record.series));
   const monthLabel = parse(month+'-01').toLocaleDateString('pt-BR',{month:'long',year:'numeric'}).replace(' de ',' ');
   const monthPicker = `<div class="finance-month">
     <button type="button" class="alt" data-finance-month="-1" aria-label="Mês anterior">←</button>
@@ -714,35 +741,46 @@ function financePanel() {
       expenseCategories.set(category,(expenseCategories.get(category) || 0)+amountInCents(row.amount));
     }
   }
-  // Totais independentes: despesas fora do cartão e compras vinculadas a cartões.
-  // Não somar compras e faturas duas vezes: o painel de caixa já representa a fatura.
+  // Origem e mês de vencimento, sem contabilizar o pagamento da fatura novamente.
+  const figure = (label,value) => `<div><span>${label}</span><strong>${money(value)}</strong></div>`;
   const monthExpenses = ledger.filter(row => row.direction==='Despesa' && row.status!=='Cancelada' &&
     !row.archived && row.date?.startsWith(month));
   const directExpenses = monthExpenses.filter(row=>!row.cardId);
+  const fixedExpenses = directExpenses.filter(row=>row.nature==='Fixo');
+  const otherExpenses = directExpenses.filter(row=>row.nature!=='Fixo');
   const cardExpenses = monthExpenses.filter(row=>row.cardId);
   const sumExpense = list=>list.reduce((sum,row)=>sum+amountInCents(row.amount)*(row.cardRefund?-1:1),0);
-  const directTotal = sumExpense(directExpenses);
+  const fixedTotal = sumExpense(fixedExpenses);
+  const otherTotal = sumExpense(otherExpenses);
   const cardTotal = sumExpense(cardExpenses);
+  const pendingEstimate = directExpenses.filter(row=>row.amountKind==='variable' && !row.amountConfirmed &&
+    (row.amount==='' || row.amount==null)).reduce((sum,row)=>sum+amountInCents(row.estimatedAmount),0);
   const cardsById = new Map(cards.map(card=>[card.id,card.name]));
   const cardGroups = new Map();
   for (const row of cardExpenses) {
     if (!cardGroups.has(row.cardId)) cardGroups.set(row.cardId,[]);
     cardGroups.get(row.cardId).push(row);
   }
-  const expenseSummary = `<section class="finance-agenda"><h3>Despesas do mês por origem</h3>
-    <div class="finance-detail">${figure('Despesas fora do cartão',directTotal)}${figure('Compras nos cartões',cardTotal)}
-    ${figure('Total de despesas',directTotal+cardTotal)}</div>
-    <details class="finance-fold"><summary>Despesas fixas e outras despesas · ${money(directTotal)}</summary>
-      <ul>${directExpenses.map(row=>`<li><div class="finance-row-name">${workspaceEntry(row)}</div><strong>${money(amountInCents(row.amount))}</strong></li>`).join('')}</ul></details>
-    ${[...cardGroups].map(([cardId,items])=>`<details class="finance-fold"><summary>💳 ${esc(cardsById.get(cardId)||'Cartão arquivado')} · ${money(sumExpense(items))} · ${items.length} compras</summary>
-      <ul>${items.map(row=>`<li><div class="finance-row-name">${workspaceEntry(row)}</div><strong>${money(amountInCents(row.amount)*(row.cardRefund?-1:1))}</strong></li>`).join('')}</ul></details>`).join('')}
+  const expenseGroup = (key,label,items) => `<details class="finance-fold workspace-entry" data-ws-entry="${esc('origin:'+month+':'+key)}">
+    <summary>${esc(label)} · ${money(sumExpense(items))} · ${items.length} lançamento(s)</summary>
+    <ul>${items.map(row=>`<li><div class="finance-row-name">${workspaceEntry(row)}</div><strong>${row.amountKind==='variable' && !row.amountConfirmed && (row.amount==='' || row.amount==null)
+      ? (row.estimatedAmount ? 'Estimado: '+money(amountInCents(row.estimatedAmount)) : 'A definir')
+      : money(amountInCents(row.amount)*(row.cardRefund?-1:1))}</strong></li>`).join('')}</ul>
+    ${items.length?'':'<p class="muted">Nenhum lançamento.</p>'}</details>`;
+  const expenseSummary = `<section class="finance-origin-summary"><h3>Despesas do mês por origem</h3>
+    <div class="finance-detail">${figure('Despesas fixas fora do cartão',fixedTotal)}
+    ${figure('Outras despesas fora do cartão',otherTotal)}${figure('Compras nos cartões',cardTotal)}
+    ${figure('Total de despesas',fixedTotal+otherTotal+cardTotal)}</div>
+    ${pendingEstimate? `<p class="muted">Contas variáveis ainda sem valor confirmado: estimativa adicional de ${money(pendingEstimate)} (não incluída no total).</p>`:''}
+    ${expenseGroup('fixed','Despesas fixas',fixedExpenses)}
+    ${expenseGroup('other','Outras despesas',otherExpenses)}
+    ${[...cardGroups].map(([cardId,items])=>expenseGroup('card:'+cardId,'💳 '+(cardsById.get(cardId)||'Cartão arquivado'),items)).join('')}
   </section>`;
   const projection = [1,2,3].map(offset=>{
     const target = datePlusMonths(month+'-01',offset).slice(0,7);
     const label = parse(target+'-01').toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
     return [label,financeTotals(cashEntries,target,endOfFinanceMonth(target)).projected];
   });
-  const figure = (label,value) => `<div><span>${label}</span><strong>${money(value)}</strong></div>`;
   return nav + `<div class="rowbtn finance-quick">
     <button type="button" data-finance-add="Receita">Nova receita</button>
     <button type="button" class="alt" data-finance-add="Despesa">Nova despesa</button></div>
@@ -1159,3 +1197,4 @@ document.addEventListener('DOMContentLoaded',() => {
   setInterval(update,30000);
   window.addEventListener('focus',update);
 });
+

@@ -258,3 +258,10 @@ button:disabled {
 .wish-photo-link:not([hidden]) { position:absolute; inset:0; display:block; }
 .wish-photo-link > .wish-photo { height:100%; }
 .wish-product-link { color:inherit; text-decoration:underline; text-underline-offset:2px; }
+
+
+.finance-origin-summary { margin: 12px 0; }
+.finance-origin-summary details > ul { list-style: none; padding: 0; }
+.finance-origin-summary details > ul > li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #e4ebe5; }
+.finance-origin-summary .finance-row-name { min-width: 0; flex: 1; }
+.finance-origin-summary details > ul > li > strong { white-space: nowrap; }

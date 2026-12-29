@@ -33,10 +33,11 @@ installButton.addEventListener('click', async () => {
 
 if ('serviceWorker' in navigator) {
   const serviceWorker = navigator.serviceWorker;
+  let updateReloading = false;
   serviceWorker.addEventListener('controllerchange', () => {
     // Uma recarga por aba quando a nova versão assumir o controle.
-    if (!sessionStorage.getItem('lp-sw-reloaded')) {
-      sessionStorage.setItem('lp-sw-reloaded', '1');
+    if (!updateReloading) {
+      updateReloading = true;
       window.location.reload();
     }
   });
@@ -52,3 +53,4 @@ if ('serviceWorker' in navigator) {
     checkForUpdate();
   }).catch(error => console.warn('Não foi possível preparar o acesso offline.', error));
 }
+

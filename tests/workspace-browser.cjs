@@ -257,6 +257,21 @@ async function fillWorkspace(page, selector, fields) {
     assert.equal(due,'2027-01-12');
     await page.locator('#workspaceFinanceMonth').fill(due.slice(0,7));
     await page.locator('#workspaceFinanceMonth').dispatchEvent('change');
+    // Regressão: grupos de compras são recolhidos, abrem e persistem durante a renderização.
+    await page.locator('[data-finance-section="overview"]').click();
+    assert.match(await page.locator('.finance-origin-summary .finance-detail').textContent(), /Compras nos cartões[^\d]*40,00/);
+    const overviewCard = page.locator('details[data-ws-entry^="origin:2027-01:card:"]');
+    assert.equal(await overviewCard.count(),1);
+    assert.equal(await overviewCard.evaluate(node=>node.open),false);
+    await overviewCard.locator('summary').first().click();
+    assert.equal(await overviewCard.getByText('Compra no cartão',{exact:true}).isVisible(),true);
+    await page.evaluate(()=>renderWorkspace());
+    assert.equal(await overviewCard.evaluate(node=>node.open),true);
+    await page.locator('[data-finance-section="expenses"]').click();
+    const expenseCard = page.locator('details[data-ws-entry^="card-group:"]');
+    assert.equal(await expenseCard.count(),1);
+    await expenseCard.locator('summary').first().click();
+    assert.equal(await expenseCard.getByText('Compra no cartão',{exact:true}).isVisible(),true);
     await page.locator('[data-finance-section="cards"]').click();
     await page.locator('[data-pay-invoice]').click();
     assert.equal(await page.evaluate(()=>workspaceRecords('cardPayment').filter(row=>row.quickInvoice && row.status!=='Cancelada').length),1);
@@ -522,3 +537,4 @@ async function fillWorkspace(page, selector, fields) {
     await new Promise(resolve=>fixture.server.close(resolve));
   }
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
