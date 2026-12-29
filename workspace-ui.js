@@ -435,9 +435,7 @@ function workspaceButton(label, action, id = '', type = '') {
 function workspaceSummary(record) {
   switch (record.type) {
     case 'finance': {
-      const installment = record.cadence === 'Parcelada' && Number(record.occurrences)>1
-        ? `Parcela ${record.series ? Number(record.id.slice(record.series.length+1))+1 : 1}/${record.occurrences}` : '';
-      return [record.direction, installment, record.nature, money(amountInCents(record.amount)), record.date, record.realized,
+      return [record.direction, record.cadence==='Parcelada' && !financeInstallment(record) ? 'Parcelada' : '', record.nature, money(amountInCents(record.amount)), record.date, record.realized,
       record.cardId && record.status !== 'Cancelada' ? 'Na fatura' : record.status];
     }
     case 'card': return ['Fecha dia '+record.closingDay, 'Vence dia '+record.dueDay];
@@ -478,7 +476,8 @@ function workspaceEntry(record) {
   if (record.type === 'opportunity') controls.push([workspaceComparison.has(record.id) ? 'Remover da comparação' : 'Comparar','compare']);
   if (record.type === 'baby' && ['Enxoval','Quarto','Chá de bebê'].includes(record.category)) controls.push(['Vincular ao financeiro','toFinance']);
   const link = safeStoreUrl(record.url);
-  return `<details class="workspace-entry" data-ws-entry="${esc(record.id)}"><summary><strong>${esc(record.name)}</strong>
+  const installment = financeInstallment(record);
+  return `<details class="workspace-entry${installment?' finance-installment-entry':''}" data-ws-entry="${esc(record.id)}"><summary><strong>${esc(record.name)}</strong>${financeInstallmentBadge(record)}
     <small>${workspaceSummary(record).filter(Boolean).map(esc).join(' · ')}</small></summary>
     ${spec.fields.filter(input => !['checkbox','money','url'].includes(input.kind) && record[input.key])
       .map(input => `<p><strong>${esc(input.label)}</strong> · ${esc(input.key === 'area' ? areaLabel(record[input.key]) : record[input.key])}</p>`).join('')}
@@ -598,6 +597,10 @@ function financeExpenseValue(row) {
   return money(amountInCents(row.amount)*(row.cardRefund?-1:1));
 }
 
+function financeTransactionTotal(items) {
+  return items.reduce((sum,item)=>sum+(item.kind==='single' && item.row.status==='Cancelada' ? 0 : item.amount),0);
+}
+
 function financeTransactions(rows,income,cards=[],invoices=[]) {
   const order = {date:(a,b)=>(a.date||'').localeCompare(b.date||''),value:(a,b)=>amountInCents(b.amount)-amountInCents(a.amount),
     category:(a,b)=>(a.category||'').localeCompare(b.category||'','pt-BR')};
@@ -626,7 +629,7 @@ function financeTransactions(rows,income,cards=[],invoices=[]) {
       group.invoices.set(invoice.key,invoice);
     } else if (matchesStatus(row.status,row.date)) standalone.push(row);
   }
-  const items = standalone.map(row=>({kind:'single',row,date:row.date,amount:amountInCents(row.amount),category:row.category}));
+  const items = standalone.map(row=>({kind:'single',row,date:row.date,amount:amountInCents(row.amount)*(row.cardRefund?-1:1),category:row.category}));
   for (const group of grouped.values()) {
     const bills = [...group.invoices.values()];
     group.total=bills.reduce((sum,invoice)=>sum+Math.max(0,invoice.total-invoice.paid),0);
@@ -637,7 +640,12 @@ function financeTransactions(rows,income,cards=[],invoices=[]) {
   items.sort(financeOrder==='value' ? (a,b)=>b.amount-a.amount : order[financeOrder]);
   const fixedItems = income ? [] : items.filter(item=>item.kind==='single' && isFixedExpense(item.row));
   const otherItems = income ? items : items.filter(item=>!fixedItems.includes(item));
-  const fixedGroup = fixedItems.length ? `<details class="finance-fold workspace-entry" data-ws-entry="expenses-fixed" open><summary>Despesas fixas · ${money(fixedItems.reduce((sum,item)=>sum+item.amount,0))} · ${fixedItems.length} lançamento(s)</summary><ul>${fixedItems.map(item=>`<li>${financeCheck(item.row)}<div class="finance-row-name">${workspaceEntry(item.row)}</div><strong>${financeExpenseValue(item.row)}</strong></li>`).join('')}</ul></details>` : '';
+  const total = financeTransactionTotal(items);
+  const pendingEstimates = standalone.filter(row=>row.status!=='Cancelada' && row.amountKind==='variable' && !row.amountConfirmed && (row.amount==='' || row.amount==null));
+  const estimated = pendingEstimates.reduce((sum,row)=>sum+amountInCents(row.estimatedAmount),0);
+  const totalCard = `<section class="finance-list-total" aria-label="Total dos lançamentos exibidos"><div><span>Total de ${income?'receitas':'despesas'}</span><strong data-finance-list-total>${money(total)}</strong></div>
+    <small>Valores do período e filtro selecionados. ${income?'':'Cartões pelo saldo em aberto. '}Cancelamentos e estimativas sem valor confirmado não entram no total.${estimated ? ' Estimativa adicional: '+money(estimated)+'.' : ''}</small></section>`;
+  const fixedGroup = fixedItems.length ? `<details class="finance-fold workspace-entry" data-ws-entry="expenses-fixed" open><summary>Despesas fixas · ${money(financeTransactionTotal(fixedItems))} · ${fixedItems.length} lançamento(s)</summary><ul>${fixedItems.map(item=>`<li>${financeCheck(item.row)}<div class="finance-row-name">${workspaceEntry(item.row)}</div><strong>${financeExpenseValue(item.row)}</strong></li>`).join('')}</ul></details>` : '';
   return `<h3>${income?'Receitas':'Despesas'}</h3><div class="rowbtn">
     ${workspaceButton(income?'Nova receita':'Nova despesa','create','','finance')}
     ${workspaceButton(workspaceHidden.has('finance')?'Ver ativos':'Ver arquivados','showArchive','','finance')}</div>
@@ -646,6 +654,7 @@ function financeTransactions(rows,income,cards=[],invoices=[]) {
       ['late','Atrasadas'],['soon','Próximas do vencimento']].map(([key,label])=>`<option value="${key}" ${financeStatus===key?'selected':''}>${label}</option>`).join('')}</select></label>
     <label>Ordenar por<select id="financeOrder">${[['date','Data'],['value','Valor'],['category','Categoria']]
       .map(([key,label])=>`<option value="${key}" ${financeOrder===key?'selected':''}>${label}</option>`).join('')}</select></label></div>
+    ${totalCard}
     ${income?'':'<p class="muted">Aqui aparecem apenas faturas de cartão em aberto. Consulte as faturas pagas na aba Cartões.</p>'}
     ${fixedGroup}<div class="finance-agenda"><ul>${otherItems.map(item=>item.kind==='single'
       ? `<li>${financeCheck(item.row)}<div class="finance-row-name">${workspaceEntry(item.row)}</div><strong>${financeExpenseValue(item.row)}</strong></li>`

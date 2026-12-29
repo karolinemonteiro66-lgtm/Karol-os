@@ -70,7 +70,26 @@ for(const file of ['workspace-model.js','finance-view.js','workspace-ui.js']) vm
     const fixedOverview=financePanel();
     financeSection='expenses'; const fixedList=financePanel();
     financeStatus='Realizada'; const fixedPaid=financePanel();
-    return {overview,expenses,sorted,cards,afterPaid,pending,paidFilter,soon,late,overviewAfterPaid,history,reopened,nextMonth,actualLate,paid,undone,saved,fixedOverview,fixedList,fixedPaid};
+    data.workspace.push(make('Cancelada direta','999','Fixo',{date:'2027-02-20',status:'Cancelada'}));
+    financeStatus=''; const canceledDirect=financePanel();
+    data.workspace.push(make('Receita prevista','200','Variável',{date:'2027-02-20',direction:'Receita'}),
+      make('Receita recebida','300','Fixo',{date:'2027-02-20',direction:'Receita',status:'Realizada',realized:'2027-02-20'}),
+      make('Receita cancelada','999','Fixo',{date:'2027-02-20',direction:'Receita',status:'Cancelada'}),
+      make('Receita arquivada','50','Fixo',{date:'2027-02-20',direction:'Receita',archived:true}),
+      make('Receita outro mês','500','Fixo',{date:'2027-03-20',direction:'Receita'}));
+    financeSection='income'; const incomeAll=financePanel();
+    financeStatus='Prevista'; const incomePending=financePanel();
+    financeStatus='Realizada'; const incomePaid=financePanel();
+    financeStatus=''; workspaceHidden.add('finance'); const incomeArchive=financePanel(); workspaceHidden.delete('finance');
+    data.workspace.push({id:'install-card',type:'card',name:'Cartão de teste parcelado'},
+      make('first-install','10','Variável',{name:'Compra parcelada inicial',date:'2027-02-20',cardId:'install-card',cadence:'Parcelada',occurrences:4}),
+      make('next-install:1','12','Variável',{name:'Compra parcelada seguinte',date:'2027-02-20',cardId:'install-card',series:'next-install',cadence:'Parcelada',occurrences:6}),
+      make('single-install','8','Variável',{name:'Compra única',date:'2027-02-20',cardId:'install-card',cadence:'Única',occurrences:1}),
+      make('monthly-install:1','8','Fixo',{name:'Conta mensal',date:'2027-02-20',cardId:'install-card',series:'monthly-install',cadence:'Mensal',occurrences:12}),
+      make('malformed-install','8','Variável',{name:'Parcelada sem índice válido',date:'2027-02-20',cardId:'install-card',series:'other',cadence:'Parcelada',occurrences:6}));
+    financeSection='expenses'; const installmentExpenses=financePanel();
+    financeSection='cards'; const installmentCards=financePanel();
+    return {overview,expenses,sorted,cards,afterPaid,pending,paidFilter,soon,late,overviewAfterPaid,history,reopened,nextMonth,actualLate,paid,undone,saved,fixedOverview,fixedList,fixedPaid,canceledDirect,incomeAll,incomePending,incomePaid,incomeArchive,installmentExpenses,installmentCards};
   })()`,context);
   const norm=s=>s.replace(/\u00a0/g,' ');
   const overview=norm(result.overview);
@@ -124,6 +143,26 @@ for(const file of ['workspace-model.js','finance-view.js','workspace-ui.js']) vm
   assert.match(result.fixedOverview,/origin:2027-02:fixed" open/);
   assert.doesNotMatch(result.fixedPaid,/Despesas fixas ·/);
 
-  console.log('PASS: totais por origem, faturas sem dupla contagem, agrupamento mensal, estorno, estimativas separadas, ordenação e baixa/desfazer.');
+  const totalOf=(html)=>norm(html).match(/data-finance-list-total>R\$ ([\d.,]+)<\/strong>/)?.[1];
+  const expectations={expenses:'195,00',sorted:'195,00',afterPaid:'185,00',pending:'180,00',paidFilter:'5,00',late:'0,00',actualLate:'9,00',reopened:'195,00',nextMonth:'500,00',fixedList:'70,00',fixedPaid:'0,00',canceledDirect:'70,00',incomeAll:'500,00',incomePending:'200,00',incomePaid:'300,00',incomeArchive:'50,00'};
+  for(const [key,wanted] of Object.entries(expectations)) assert.equal(totalOf(result[key]),wanted,key+' total');
+  assert.match(norm(result.fixedList),/Estimativa adicional: R\$ 30,00/);
+  assert.match(norm(result.cards),/data-finance-invoice-total>R\$ 75,00<\/strong>/);
+  assert.match(norm(result.cards),/data-finance-invoice-paid>R\$ 10,00<\/strong>/);
+  assert.match(norm(result.cards),/data-finance-invoice-open>R\$ 65,00<\/strong>/);
+  assert.match(norm(result.history),/data-finance-invoice-total>R\$ 100,00<\/strong>/);
+  assert.match(norm(result.history),/data-finance-invoice-paid>R\$ 50,00<\/strong>/);
+  assert.match(norm(result.history),/data-finance-invoice-open>R\$ 50,00<\/strong>/);
+  for(const html of [result.installmentExpenses,result.installmentCards]){
+    assert.match(html,/Compra parcelada inicial(?:<\/strong>)?\s*<span class="finance-installment-badge" aria-label="Parcela 1 de 4">1\/4<\/span>/);
+    assert.match(html,/Compra parcelada seguinte(?:<\/strong>)?\s*<span class="finance-installment-badge" aria-label="Parcela 2 de 6">2\/6<\/span>/);
+    assert.doesNotMatch(html,/Compra única(?:<\/strong>)?\s*<span class="finance-installment-badge"/);
+    assert.doesNotMatch(html,/Conta mensal(?:<\/strong>)?\s*<span class="finance-installment-badge"/);
+    assert.doesNotMatch(html,/Parcelada sem índice válido(?:<\/strong>)?\s*<span class="finance-installment-badge"/);
+    assert.doesNotMatch(html,/NaN\/6/);
+  }
+  assert.match(result.installmentExpenses,/workspace-entry finance-installment-entry" data-ws-entry="next-install:1"/);
+  assert.match(result.installmentCards,/finance-installment-row">Compra parcelada seguinte/);
+  console.log('PASS: totais por origem, faturas sem dupla contagem, agrupamento mensal, estorno, estimativas separadas, ordenação, baixa/desfazer e totais sob filtros de despesas e receitas.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 
