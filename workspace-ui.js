@@ -581,7 +581,7 @@ function financeCheck(row) {
     ${checked?'checked':''} ${checked&&!row.quickSettlement?'disabled':''}></label>`;
 }
 
-function financeTransactions(rows,income) {
+function financeTransactions(rows,income,cards=[]) {
   const order = {date:(a,b)=>(a.date||'').localeCompare(b.date||''),value:(a,b)=>amountInCents(b.amount)-amountInCents(a.amount),
     category:(a,b)=>(a.category||'').localeCompare(b.category||'','pt-BR')};
   const day = today();
@@ -591,6 +591,23 @@ function financeTransactions(rows,income) {
     !financeStatus || financeStatus===row.status || row.status==='Prevista' && row.date &&
     (financeStatus==='late' && row.date<day || financeStatus==='soon' && row.date>=day && row.date<=iso(nextWeek))
   )).sort(order[financeOrder]);
+  const cardNames = new Map(cards.map(card=>[card.id,card.name]));
+  const grouped = new Map();
+  const standalone = [];
+  for (const row of selected) {
+    if (!income && row.cardId) {
+      const key = JSON.stringify([row.cardId,(row.date||'').slice(0,7)]);
+      if (!grouped.has(key)) grouped.set(key,{cardId:row.cardId,month:(row.date||'').slice(0,7),rows:[]});
+      grouped.get(key).rows.push(row);
+    } else standalone.push(row);
+  }
+  const items = standalone.map(row=>({kind:'single',row,date:row.date,amount:amountInCents(row.amount),category:row.category}));
+  for (const group of grouped.values()) {
+    group.total=group.rows.reduce((sum,row)=>sum+amountInCents(row.amount)*(row.cardRefund?-1:1),0);
+    group.date=group.rows.map(row=>row.date||'').sort()[0]||'';
+    items.push({kind:'card',group,date:group.date,amount:group.total,category:cardNames.get(group.cardId)||''});
+  }
+  items.sort(order[financeOrder]);
   return `<h3>${income?'Receitas':'Despesas'}</h3><div class="rowbtn">
     ${workspaceButton(income?'Nova receita':'Nova despesa','create','','finance')}
     ${workspaceButton(workspaceHidden.has('finance')?'Ver ativos':'Ver arquivados','showArchive','','finance')}</div>
@@ -599,38 +616,15 @@ function financeTransactions(rows,income) {
       ['late','Atrasadas'],['soon','Próximas do vencimento']].map(([key,label])=>`<option value="${key}" ${financeStatus===key?'selected':''}>${label}</option>`).join('')}</select></label>
     <label>Ordenar por<select id="financeOrder">${[['date','Data'],['value','Valor'],['category','Categoria']]
       .map(([key,label])=>`<option value="${key}" ${financeOrder===key?'selected':''}>${label}</option>`).join('')}</select></label></div>
-    <div class="finance-agenda"><ul>${selected.map(row=>`<li>${financeCheck(row)}
-      <div class="finance-row-name">${workspaceEntry(row)}</div><strong>${money(amountInCents(row.amount))}</strong></li>`).join('')}</ul>
-      ${selected.length?'':'<p class="muted">Nenhum lançamento neste filtro.</p>'}</div>`;
+    <div class="finance-agenda"><ul>${items.map(item=>item.kind==='single'
+      ? `<li>${financeCheck(item.row)}<div class="finance-row-name">${workspaceEntry(item.row)}</div><strong>${money(item.amount)}</strong></li>`
+      : `<li><div class="finance-row-name"><details class="workspace-entry" data-ws-entry="${esc('card-group:'+item.group.cardId+':'+item.group.month)}">
+        <summary><strong>💳 ${esc(cardNames.get(item.group.cardId)||'Cartão arquivado')}</strong>
+        <small>${esc(item.group.month)} · ${item.group.rows.length} lançamento(s) · Clique para ver as compras</small></summary>
+        <div class="finance-agenda"><ul>${item.group.rows.map(row=>`<li><div class="finance-row-name">${workspaceEntry(row)}</div><strong>${money(amountInCents(row.amount)*(row.cardRefund?-1:1))}</strong></li>`).join('')}</ul></div>
+        </details></div><strong>${money(item.amount)}</strong></li>`).join('')}</ul>
+      ${items.length?'':'<p class="muted">Nenhum lançamento neste filtro.</p>'}</div>`;
 }
-
-async function settleFinance(id, checked, expectedToken) {
-  if (location.origin === 'https://karolinemonteiro66-lgtm.github.io' &&
-      (!sync || sync.user !== cloudUser?.id || !await checkWorkspaceAccess(sync.user))) { renderWorkspace(); return; }
-  const row = workspaceRecords('finance').find(record=>record.id===id);
-  if (!row || row.archived || row.cardId || amountInCents(row.amount)<=0) return renderWorkspace();
-  if (checked && row.status==='Prevista') {
-    row.quickSettlement = { id:uid(), previous:row.realized || '', day:today(), amount:row.amount };
-    row.realized = row.quickSettlement.day;
-    row.status = 'Realizada';
-    financeUndo = { id, token:row.quickSettlement.id };
-  } else if (!checked && row.status==='Realizada' && row.quickSettlement &&
-      (!expectedToken || row.quickSettlement.id===expectedToken) &&
-      row.realized===row.quickSettlement.day && row.amount===row.quickSettlement.amount) {
-    row.status = 'Prevista';
-    row.realized = row.quickSettlement.previous;
-    delete row.quickSettlement;
-    financeUndo = null;
-  } else return renderWorkspace();
-  row.updated = new Date().toISOString();
-  save();
-  if (!storageFailed) {
-    $('financeFeedback').hidden = false;
-    $('financeFeedbackText').textContent = checked ? (row.direction==='Receita'?'Receita recebida.':'Despesa paga.') : 'Baixa desfeita.';
-    $('financeUndo').hidden = !financeUndo;
-  }
-}
-
 function futureFinanceRows(record, parent) {
   const ledger = workspaceRecords('finance');
   const invoices = financeInvoices(ledger,workspaceRecords('cardPayment'));
@@ -695,7 +689,7 @@ function financePanel() {
   ].map(([key,label]) => `<button type="button" class="${key===financeSection?'':'alt'}" data-finance-section="${key}" aria-pressed="${key===financeSection}">${label}</button>`).join('')}</nav>`;
   if (financeSection === 'income' || financeSection === 'expenses') {
     const income = financeSection === 'income';
-    return nav + monthPicker + financeTransactions(rows.filter(row=>income ? row.direction==='Receita' : row.direction!=='Receita'),income);
+    return nav + monthPicker + financeTransactions(rows.filter(row=>income ? row.direction==='Receita' : row.direction!=='Receita'),income,cards);
   }
   if (financeSection === 'cards') return nav + monthPicker + financeCardOverview(cards,invoices,month) + renderFinanceInvoices(invoices,cards,month) +
     `<div class="rowbtn">${workspaceButton('Cadastrar novo cartão','create','','card')}</div>
