@@ -209,7 +209,11 @@ if (require.main === module) (async () => {
     await two.page.reload();
     await wait(two.page,()=>workspaceRecords('areaPhoto').some(row=>row.id==='photo-area-sync-test' && validWishThumbnail(row.thumbnail)));
     await two.page.evaluate(() => changeTab('financas'));
-    await two.page.getByRole('checkbox',{name:'Marcar como paga: Conta entre aparelhos'}).click();
+    // As despesas diretas ficam agrupadas na nova visão geral. Abra o grupo
+    // de outras despesas para acessar a baixa sem duplicar lançamentos.
+    const directExpenseGroup = two.page.locator('details[data-ws-entry^="origin:"][data-ws-entry$=":other"]');
+    await directExpenseGroup.locator('summary').first().click();
+    await directExpenseGroup.getByRole('checkbox',{name:'Marcar como paga: Conta entre aparelhos'}).click();
     await saved(two.page,'Sincronizado');
     const serverFinance = await role(db,a,db=>db.query("select payload,revision,change_id from public.karol_records where collection='workspace' and record_id='quick-finance-test'"));
     assert.equal(serverFinance.rows[0]?.payload?.status,'Realizada', 'A baixa precisa estar gravada no servidor antes de testar outro aparelho');
