@@ -757,8 +757,12 @@ function financePanel() {
   const monthExpenses = ledger.filter(row => row.direction==='Despesa' && row.status!=='Cancelada' &&
     !row.archived && row.date?.startsWith(month));
   const directExpenses = monthExpenses.filter(row=>!row.cardId);
-  const fixedExpenses = directExpenses.filter(row=>row.nature==='Fixo');
-  const otherExpenses = directExpenses.filter(row=>row.nature!=='Fixo');
+  // Recorrência é independente da variação do valor: água, luz e internet
+  // continuam sendo contas fixas mesmo quando o valor mensal é variável.
+  const isFixedExpense = row => row.nature==='Fixo' ||
+    (row.nature==='Variável' && (row.cadence==='Mensal' || Boolean(row.series) || Boolean(row.seriesCreated)));
+  const fixedExpenses = directExpenses.filter(isFixedExpense);
+  const otherExpenses = directExpenses.filter(row=>!isFixedExpense(row));
   const cardExpenses = monthExpenses.filter(row=>row.cardId);
   const sumExpense = list=>list.reduce((sum,row)=>sum+amountInCents(row.amount)*(row.cardRefund?-1:1),0);
   const fixedTotal = sumExpense(fixedExpenses);
