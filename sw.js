@@ -1,11 +1,11 @@
 // Altere a revisão em toda publicação que modificar arquivos do aplicativo.
 const prefix = `karol-os:${self.registration.scope}:`;
-const revision = '4.1.68-finance-layout';
+const revision = '4.1.69-finance-clean';
 const cacheName = prefix + revision;
 const scope = new URL(self.registration.scope);
 const shell = new URL('index.html', scope).href;
 const assets = [
-  'index.html', 'sync-model.js', 'workspace-model.js', 'finance-view.js?v=4.1.68', 'finance-responsibility.js?v=4.1.68', 'workspace-ui.js?v=4.1.68', 'agenda-view.js?v=4.1.61', 'wishlist.js', 'planner-navigation.js', 'planner-hub.js', 'schedule-rules.js', 'planner-extensions.js', 'app.js', 'cloud.js', 'pwa.js', 'pwa.css', 'planner-polish.css?v=4.1.68', 'manifest.json',
+  'index.html', 'sync-model.js', 'workspace-model.js', 'finance-view.js?v=4.1.69', 'finance-responsibility.js?v=4.1.69', 'workspace-ui.js?v=4.1.69', 'agenda-view.js?v=4.1.61', 'wishlist.js', 'planner-navigation.js', 'planner-hub.js', 'schedule-rules.js', 'planner-extensions.js', 'app.js', 'cloud.js', 'pwa.js', 'pwa.css', 'planner-polish.css?v=4.1.69', 'manifest.json',
   'vendor/supabase.js', 'icons/karol-180.png', 'icons/karol-192.png', 'icons/karol-512.png'
 ].map(path => new URL(path, scope).href);
 
