@@ -97,7 +97,7 @@ function financeResponsibilitySummaryMarkup(rows, options={}) {
   const fig=(label,cents,key)=>`<div><span>${label}</span><strong data-finance-resp-total="${key}">${money(cents)}</strong></div>`;
   return `<section class="finance-resp-summary" aria-label="Orçamento pessoal — por vencimento"><h3>${options.title||'Meu orçamento pessoal'}</h3>
   <div class="finance-resp-metrics">${fig('Integral das despesas',t.gross,'gross')}${fig('Minha parte',t.mine,'mine')}${fig('Parte Caio',t.caio,'caio')}${fig('Repasse previsto',t.expected,'expected')}${fig('Recebido',t.received,'received')}${fig('Repasse a receber',t.pending,'pending')}</div>
-  <small>Valores da competência; a fatura e o saldo bancário continuam integrais. Repasse é controle separado, não receita. Previsto não significa já pago. ${financeResponsibilityConfig().caioTransfersToKarol?'A parte do Caio é repasse para mim por padrão. ':''}${t.review? t.review+' sem classificação entram integralmente na minha parte até revisão. ':''}${t.payerReview?t.payerReview+' com parte Caio precisam confirmar quem paga integralmente. ':''}${t.unallocated?'Estornos não classificados ficam fora da parte pessoal até revisão. ':''}${t.excess?'Repasse recebido acima do saldo previsto: '+money(t.excess)+'. Revisar o recebimento. ':''}${t.estimateMine||t.estimateCaio?'Estimativas adicionais (fora dos totais): minha parte '+money(t.estimateMine)+' · Caio '+money(t.estimateCaio)+'.':''}</small></section>`;
+  ${(()=>{const notices=[t.review?`${t.review} despesas sem divisão definida.`:'',t.payerReview?`${t.payerReview} pagamentos a revisar.`:'',t.unallocated?'Estornos a classificar.':'',t.excess?'Repasse excedente: '+money(t.excess)+'.':'',t.estimateMine||t.estimateCaio?'Estimativas adicionais: minha parte '+money(t.estimateMine)+' · Caio '+money(t.estimateCaio)+'.':''].filter(Boolean);return notices.length?'<small>'+notices.join(' ')+'</small>':''})()}</section>`;
 }
 function financeResponsibilityIncome(ledger,month) {
   return ledger.filter(row=>row.type==='finance'&&row.direction==='Receita'&&!row.archived&&row.status!=='Cancelada'&&row.date?.startsWith(month)).reduce((sum,row)=>sum+amountInCents(row.amount),0);
@@ -111,7 +111,7 @@ function financeResponsibilityInvoiceSummary(invoice) {
 function financeResponsibilityOverview(month,ledger) {
   if(!financeResponsibilityEnabled()||month<'2027-01')return '';
   const monthRows=financeResponsibilityMonthRows(ledger,month), income=financeResponsibilityIncome(ledger,month), total=financeResponsibilityTotals(monthRows);
-  return financeResponsibilitySummaryMarkup(monthRows)+`<div class="finance-resp-budget-balance">Receitas por vencimento <b>${money(income)}</b> · Saldo antes da divisão <b>${money(income-total.gross)}</b> · Meu saldo orçamentário <b>${money(income-total.mine)}</b><small>Planejamento por competência, independente do saldo bancário e de repasses.</small></div>`;
+  return financeResponsibilitySummaryMarkup(monthRows)+`<div class="finance-resp-budget-balance">Receitas por vencimento <b>${money(income)}</b> · Saldo antes da divisão <b>${money(income-total.gross)}</b> · Meu saldo orçamentário <b>${money(income-total.mine)}</b></div>`;
 }
 function financeResponsibilityProjection(month,ledger) {
   if(!financeResponsibilityEnabled()||month<'2027-01')return '';
