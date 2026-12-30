@@ -682,10 +682,11 @@ async function fillWorkspace(page, selector, fields) {
     });
     const toggle=page.locator('[data-finance-resp-action="toggle"]');
     if(!(await page.evaluate(()=>financeResponsibilityEnabled())))await toggle.click();
+    await page.evaluate(()=>financeResponsibilityStore({caioTransfersToKarol:true}));
     const respEntry=page.locator('details[data-ws-entry="resp-fixture"]');
     await respEntry.locator('summary').click();
     await respEntry.getByRole('button',{name:'Compartilhada 50/50'}).click();
-    await respEntry.getByRole('button',{name:'Eu',exact:true}).click();
+    assert.equal(await respEntry.getByRole('button',{name:'Ele me repassa',exact:true}).getAttribute('aria-pressed'),'true');
     page.once('dialog',d=>d.accept());
     await respEntry.getByRole('button',{name:'Aplicar às próximas da série'}).click();
     assert.equal(await page.evaluate(()=>financeResponsibilityConfig().assignments['resp-fixture:1'].owner),'shared');

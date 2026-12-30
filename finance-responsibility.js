@@ -23,6 +23,9 @@ function financeResponsibilityOwner(row,config=financeResponsibilityConfig()) {
   const owner=financeResponsibilityAssignment(row,config).owner;
   return Object.hasOwn(RESPONSIBILITY_LABELS,owner) ? owner : null;
 }
+function financeResponsibilityDefaultPayer(owner,config=financeResponsibilityConfig()) {
+  return config.caioTransfersToKarol===true && ['shared','caio'].includes(owner) ? 'karol' : 'unknown';
+}
 function financeResponsibilityParts(row, config=financeResponsibilityConfig(), estimated=false) {
   const amount=amountInCents(estimated ? row.estimatedAmount : row.amount)*(row.cardRefund?-1:1);
   const owner=financeResponsibilityOwner(row,config);
@@ -33,8 +36,9 @@ function financeResponsibilityParts(row, config=financeResponsibilityConfig(), e
   const caio=owner?amount-mine:0;
   const received=(Array.isArray(entry.receipts)?entry.receipts:[]).filter(item=>!item.voided)
     .reduce((sum,item)=>sum+amountInCents(item.amount),0);
-  return {amount,owner,mine,caio,received,payer:entry.payer||'unknown',
-    unallocated:owner?0:Math.min(0,amount),expected:entry.payer==='karol' ? caio : 0};
+  const payer=entry.payer||financeResponsibilityDefaultPayer(owner,config);
+  return {amount,owner,mine,caio,received,payer,
+    unallocated:owner?0:Math.min(0,amount),expected:payer==='karol' ? caio : 0};
 }
 function financeResponsibilityGroupKey(row) {
   return row.cardId ? JSON.stringify([row.cardId,row.date]) : 'direct:'+row.id;
@@ -93,7 +97,7 @@ function financeResponsibilitySummaryMarkup(rows, options={}) {
   const fig=(label,cents,key)=>`<div><span>${label}</span><strong data-finance-resp-total="${key}">${money(cents)}</strong></div>`;
   return `<section class="finance-resp-summary" aria-label="Orçamento pessoal — por vencimento"><h3>${options.title||'Meu orçamento pessoal'}</h3>
   <div class="finance-resp-metrics">${fig('Integral das despesas',t.gross,'gross')}${fig('Minha parte',t.mine,'mine')}${fig('Parte Caio',t.caio,'caio')}${fig('Repasse previsto',t.expected,'expected')}${fig('Recebido',t.received,'received')}${fig('Repasse a receber',t.pending,'pending')}</div>
-  <small>Valores da competência; a fatura e o saldo bancário continuam integrais. Repasse é controle separado, não receita. Previsto não significa já pago. ${t.review? t.review+' sem classificação entram integralmente na minha parte até revisão. ':''}${t.payerReview?t.payerReview+' com parte Caio precisam confirmar quem paga integralmente. ':''}${t.unallocated?'Estornos não classificados ficam fora da parte pessoal até revisão. ':''}${t.excess?'Repasse recebido acima do saldo previsto: '+money(t.excess)+'. Revisar o recebimento. ':''}${t.estimateMine||t.estimateCaio?'Estimativas adicionais (fora dos totais): minha parte '+money(t.estimateMine)+' · Caio '+money(t.estimateCaio)+'.':''}</small></section>`;
+  <small>Valores da competência; a fatura e o saldo bancário continuam integrais. Repasse é controle separado, não receita. Previsto não significa já pago. ${financeResponsibilityConfig().caioTransfersToKarol?'A parte do Caio é repasse para mim por padrão. ':''}${t.review? t.review+' sem classificação entram integralmente na minha parte até revisão. ':''}${t.payerReview?t.payerReview+' com parte Caio precisam confirmar quem paga integralmente. ':''}${t.unallocated?'Estornos não classificados ficam fora da parte pessoal até revisão. ':''}${t.excess?'Repasse recebido acima do saldo previsto: '+money(t.excess)+'. Revisar o recebimento. ':''}${t.estimateMine||t.estimateCaio?'Estimativas adicionais (fora dos totais): minha parte '+money(t.estimateMine)+' · Caio '+money(t.estimateCaio)+'.':''}</small></section>`;
 }
 function financeResponsibilityIncome(ledger,month) {
   return ledger.filter(row=>row.type==='finance'&&row.direction==='Receita'&&!row.archived&&row.status!=='Cancelada'&&row.date?.startsWith(month)).reduce((sum,row)=>sum+amountInCents(row.amount),0);
@@ -121,12 +125,12 @@ function financeResponsibilityTag(row) {
 }
 function financeResponsibilityControls(row) {
   if(!financeResponsibilityEnabled()||!financeResponsibilityEligible(row))return '';
-  const p=financeResponsibilityParts(row), entry=financeResponsibilityAssignment(row);
+  const p=financeResponsibilityParts(row), defaultTransfer=financeResponsibilityConfig().caioTransfersToKarol===true;
   const button=(action,text,value='',active=false)=>`<button type="button" class="alt ${active?'finance-resp-selected':''}" data-finance-resp-action="${action}" data-finance-resp-id="${esc(row.id)}" data-finance-resp-value="${esc(value)}" aria-pressed="${active}">${text}</button>`;
   const series=(row.series||row.seriesCreated)?row.series||row.id:null;
   return `<div class="finance-resp-control"><div class="finance-resp-options">${Object.entries(RESPONSIBILITY_LABELS).map(([value,label])=>button('owner',label,value,p.owner===value)).join('')}</div>
     <small>${p.owner?'Minha parte '+money(p.mine)+' · Caio '+money(p.caio):'Sem classificação: valor integral considerado para mim.'}</small>
-    ${p.owner&&p.owner!=='mine'?`<div class="finance-resp-options finance-resp-payer"><span>Quem paga integral?</span>${button('payer','Eu','karol',p.payer==='karol')}${button('payer','Outro / não pago integral','other',p.payer==='other')}${button('payer','A confirmar','unknown',p.payer==='unknown')}</div>`:''}
+    ${p.owner&&p.owner!=='mine'?`<div class="finance-resp-options finance-resp-payer"><span>${defaultTransfer?'Como Caio acerta a parte dele?':'Quem paga integral?'}</span>${button('payer',defaultTransfer?'Ele me repassa':'Eu','karol',p.payer==='karol')}${button('payer',defaultTransfer?'Sem repasse':'Outro / não pago integral','other',p.payer==='other')}${button('payer','A confirmar','unknown',p.payer==='unknown')}</div>`:''}
     ${p.payer==='karol'&&p.caio>0?`<small>Repasse previsto ${money(p.caio)} · recebido ${money(p.received)} (controle separado)</small>${button('receive','Registrar repasse recebido')}`:''}
     ${p.received>0?button('undo-receipt','Desfazer último recebimento'):''}
     ${series&&p.owner?button('series','Aplicar às próximas da série'):''}
@@ -166,7 +170,9 @@ async function financeResponsibilityAction(node) {
   const update=(id,value)=>assignments[id]=value;
   const value=node.dataset.financeRespValue;
   if(action==='owner'&&(Object.hasOwn(RESPONSIBILITY_LABELS,value)||value==='review')){
-    update(row.id,{...prev,owner:value==='review'?null:value,source:'manual'});
+    const owner=value==='review'?null:value;
+    const payer=prev.payer==='other'?'other':financeResponsibilityDefaultPayer(owner,config)==='karol'?'karol':prev.payer||'unknown';
+    update(row.id,{...prev,owner,payer,source:'manual'});
   }else if(action==='payer'&&['karol','other','unknown'].includes(value)){
     update(row.id,{...prev,payer:value,source:'manual'});
   }else if(action==='series'){
@@ -176,7 +182,8 @@ async function financeResponsibilityAction(node) {
     if(!confirm('Aplicar a responsabilidade a '+future.length+' ocorrência(s) futuras desta mesma série? A fatura, valores e pagamentos não mudam.'))return;
     for(const item of future){
       const prior=financeResponsibilityAssignment(item,config);
-      update(item.id,{...prior,owner:prev.owner,payer:(item.cardId||'')===(row.cardId||'')&&(item.method||'')===(row.method||'')?prev.payer||'unknown':'unknown',source:'manual-series'});
+      const defaultPayer=financeResponsibilityDefaultPayer(prev.owner,config);
+      update(item.id,{...prior,owner:prev.owner,payer:(item.cardId||'')===(row.cardId||'')&&(item.method||'')===(row.method||'')?prev.payer||defaultPayer:defaultPayer,source:'manual-series'});
     }
   }else if(action==='receive'){
     const max=financeResponsibilityReceiptLimit(row,ledger,config);
