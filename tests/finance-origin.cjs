@@ -199,6 +199,8 @@ for(const file of ['workspace-model.js','finance-view.js','finance-responsibilit
       {id:'a',type:'card',name:'Cartão teste'},{id:'p',type:'cardPayment',cardId:'a',date:'2027-02-15',realized:'2027-02-10',amount:'5'});
     const monthRows=financeResponsibilityMonthRows(rows,'2027-02'),totals=financeResponsibilityTotals(monthRows);
     const half=financeResponsibilityParts(rows[1]), limit=financeResponsibilityReceiptLimit(rows[1],rows);
+    const defaultTransfer={enabled:true,caioTransfersToKarol:true,assignments:{half:{owner:'shared'},caio:{owner:'caio'},otherpayer:{owner:'shared',payer:'other'}}};
+    const defaultHalf=financeResponsibilityParts(rows[1],defaultTransfer),defaultCaio=financeResponsibilityParts(rows[2],defaultTransfer),defaultOther=financeResponsibilityParts(rows.find(x=>x.id==='otherpayer'),defaultTransfer),defaultReview=financeResponsibilityParts(rows.find(x=>x.id==='unknown'),defaultTransfer);
     const targets=financeResponsibilitySeriesTargets(rows[1],rows,financeInvoices(rows,workspaceRecords('cardPayment'))).map(r=>r.id);
     const integral=financeInvoices(rows,workspaceRecords('cardPayment')).find(inv=>inv.cardId==='a'&&inv.date==='2027-02-15');
     financeMonth='2027-02';financeSection='overview';financeStatus='';const overview=financePanel();
@@ -206,8 +208,10 @@ for(const file of ['workspace-model.js','finance-view.js','finance-responsibilit
     const untouched=JSON.stringify(rows)===original;
     const settings=workspaceRecords('workspaceSettings')[0];settings.financeResponsibility.enabled=false;
     financeSection='overview';const disabled=financePanel();
-    return {totals,half,limit,targets,integral:integral.total,paid:integral.paid,overview,filtered,disabled,untouched};
+    return {totals,half,limit,targets,defaultHalf,defaultCaio,defaultOther,defaultReview,integral:integral.total,paid:integral.paid,overview,filtered,disabled,untouched};
   })()`,context);
+  assert.equal(responsibility.defaultHalf.expected,500,'metade vira repasse por padrão autorizado');assert.equal(responsibility.defaultCaio.expected,2000,'Caio integral vira repasse');
+  assert.equal(responsibility.defaultOther.expected,0,'exceção explícita preservada');assert.equal(responsibility.defaultReview.expected,0,'não classificada não vira repasse');
   assert.equal(responsibility.half.mine,501,'centavo ímpar preservado');assert.equal(responsibility.half.caio,500);
   assert.equal(responsibility.totals.gross,5501);
   assert.equal(responsibility.totals.mine,2801);
