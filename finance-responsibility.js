@@ -107,16 +107,25 @@ function financeResponsibilityInvoiceSummary(invoice) {
   const t=financeResponsibilityTotals(invoice.charges);
   return `<span class="finance-resp-invoice" aria-label="Divisão do orçamento da fatura">Minha parte <b>${money(t.mine)}</b> · Caio <b>${money(t.caio)}</b> · Repasse a receber <b>${money(t.pending)}</b>${t.review?' · '+t.review+' a revisar':''}</span>`;
 }
+// The integral overview remains identical for every month; personal budget lives beside expense origin.
 function financeResponsibilityOverview(month,ledger) {
-  if(!financeResponsibilityEnabled()||month<'2027-01')return financeResponsibilityToggleMarkup();
-  const monthRows=financeResponsibilityMonthRows(ledger,month);
+  if(!financeResponsibilityEnabled()||month<'2027-01')return '';
+  const monthRows=financeResponsibilityMonthRows(ledger,month), income=financeResponsibilityIncome(ledger,month), total=financeResponsibilityTotals(monthRows);
+  return financeResponsibilitySummaryMarkup(monthRows)+`<div class="finance-resp-budget-balance">Receitas por vencimento <b>${money(income)}</b> · Saldo antes da divisão <b>${money(income-total.gross)}</b> · Meu saldo orçamentário <b>${money(income-total.mine)}</b><small>Planejamento por competência, independente do saldo bancário e de repasses.</small></div>`;
+}
+function financeResponsibilityProjection(month,ledger) {
+  if(!financeResponsibilityEnabled()||month<'2027-01')return '';
   const future=[1,2,3].map(offset=>{
     const target=datePlusMonths(month+'-01',offset).slice(0,7), t=financeResponsibilityTotals(financeResponsibilityMonthRows(ledger,target));
     return `<div><span>${esc(parse(target+'-01').toLocaleDateString('pt-BR',{month:'long',year:'numeric'}))}</span><small>Integral ${money(t.gross)} · Minha parte ${money(t.mine)}${t.estimateMine?' + estim. '+money(t.estimateMine):''} · Caio ${money(t.caio)} · Meu saldo ${money(financeResponsibilityIncome(ledger,target)-t.mine)}</small></div>`;
   }).join('');
-  const income=financeResponsibilityIncome(ledger,month),total=financeResponsibilityTotals(monthRows);
-  return financeResponsibilityToggleMarkup()+financeResponsibilitySummaryMarkup(monthRows)+`<div class="finance-resp-budget-balance">Receitas por vencimento <b>${money(income)}</b> · Saldo antes da divisão <b>${money(income-total.gross)}</b> · Meu saldo orçamentário <b>${money(income-total.mine)}</b><small>Planejamento por competência, independente do saldo bancário e de repasses.</small></div>`+
-    `<section class="finance-resp-projection"><h4>Projeção pessoal dos próximos 3 meses (por vencimento)</h4>${future}</section>`;
+  return `<section class="finance-resp-projection"><h4>Projeção pessoal dos próximos 3 meses (por vencimento)</h4>${future}</section>`;
+}
+function financeResponsibilityOriginSummary(month,rows) {
+  if(!financeResponsibilityEnabled()||month<'2027-01')return '';
+  const t=financeResponsibilityTotals(rows);
+  if(!rows.length)return '';
+  return `<span class="finance-resp-invoice" aria-label="Divisão do orçamento por competência">Divisão integral dos lançamentos: Minha parte <b>${money(t.mine)}</b> · Caio <b>${money(t.caio)}</b>${t.review?' · '+t.review+' a revisar':''}${t.estimateMine||t.estimateCaio?' · estimativas adicionais: minha parte '+money(t.estimateMine)+' / Caio '+money(t.estimateCaio):''}</span>`;
 }
 function financeResponsibilityTag(row) {
   if(!financeResponsibilityEnabled()||!financeResponsibilityEligible(row))return '';

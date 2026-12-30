@@ -200,3 +200,6 @@ main .finance-resp-options {display:flex;flex-wrap:wrap;gap:5px;align-items:cent
 main .finance-resp-payer > span {flex-basis:100%;font-size:11px}
 main .finance-resp-control button.finance-resp-selected {background:var(--lp-deep);color:white}
 main .finance-resp-invoice {flex-basis:100%;color:var(--lp-text);overflow-wrap:anywhere}
+
+/* Divisão por origem: mantém a linha do valor integral separada das parcelas pessoais. */
+main .finance-origin-summary > .finance-fold > summary > .finance-resp-invoice {display:block;font-size:.76rem;font-weight:600;line-height:1.45;margin:4px 0 0;overflow-wrap:anywhere}

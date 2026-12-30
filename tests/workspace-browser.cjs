@@ -681,6 +681,25 @@ async function fillWorkspace(page, selector, fields) {
       return JSON.stringify(rows);
     });
     const toggle=page.locator('[data-finance-resp-action="toggle"]');
+    // Dezembro/janeiro/fevereiro conservam o mesmo fluxo original; divisão aparece no lugar certo.
+    if(!(await page.evaluate(()=>financeResponsibilityEnabled())))await toggle.click();
+    await page.locator('[data-finance-section="overview"]').click();
+    for(const width of [390,768,1440]){
+      await page.setViewportSize({width,height:844});
+      for(const month of ['2026-12','2027-01','2027-02']){
+        await page.locator('#workspaceFinanceMonth').fill(month);
+        const main=page.locator('#workspaceFinance');
+        assert.equal(await main.locator('.finance-snapshot').count(),1);
+        assert.equal(await main.locator('.finance-origin-summary').count(),1);
+        assert.equal(await main.locator('.finance-origin-summary .finance-resp-summary').count(),month<'2027-01'?0:1);
+        assert.ok(await main.locator('.finance-origin-summary').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'despesas por origem sem overflow '+month+' '+width);
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'visão geral sem overflow '+month+' '+width);
+        const order=await main.evaluate(el=>[...el.querySelectorAll('.finance-snapshot,.finance-origin-summary,.finance-resp-summary,.finance-resp-projection')].map(x=>x.className));
+        assert.equal(order[0],'finance-snapshot');
+        if(month>='2027-01')assert.deepEqual(order.slice(0,4),['finance-snapshot','finance-origin-summary','finance-resp-summary','finance-resp-projection']);
+      }
+    }
+    await page.evaluate(()=>{financeMonth=workspaceRecords('finance').find(r=>r.id==='resp-fixture').date.slice(0,7);financeSection='expenses';renderWorkspace();});
     if(!(await page.evaluate(()=>financeResponsibilityEnabled())))await toggle.click();
     await page.evaluate(()=>financeResponsibilityStore({caioTransfersToKarol:true}));
     const respEntry=page.locator('details[data-ws-entry="resp-fixture"]');

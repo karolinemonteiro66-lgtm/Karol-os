@@ -810,13 +810,14 @@ function financePanel() {
     group.invoices.set(invoice.key,invoice);
   }
   const expenseGroup = (key,label,items,remaining,bills=[]) => `<details class="finance-fold workspace-entry" data-ws-entry="${esc('origin:'+month+':'+key)}" ${key==='fixed' ? 'open' : ''}>
-    <summary>${esc(label)} · ${remaining==null ? money(sumExpense(items)) : "Em aberto: "+money(remaining)} · ${items.length} lançamento(s)${financeInvoiceCompositionMarkup(bills)}</summary>
+    <summary>${esc(label)} · ${remaining==null ? money(sumExpense(items)) : "Em aberto: "+money(remaining)} · ${items.length} lançamento(s)${financeInvoiceCompositionMarkup(bills)}${financeResponsibilityOriginSummary(month,items)}</summary>
     <ul>${items.map(row=>`<li>${!row.cardId ? financeCheck(row) : ''}<div class="finance-row-name">${workspaceEntry(row)}</div><strong>${financeExpenseValue(row)}</strong></li>`).join('')}</ul>
     ${items.length?'':'<p class="muted">Nenhum lançamento.</p>'}</details>`;
   const expenseSummary = `<section class="finance-origin-summary"><h3>Despesas do mês por origem</h3><p class="muted">Abra o cartão de cada grupo para consultar ou editar os lançamentos; as despesas diretas podem ser baixadas aqui.</p>
     <div class="finance-detail">${figure('Despesas fixas fora do cartão',fixedTotal)}
     ${figure('Outras despesas fora do cartão',otherTotal)}${figure('Compras nos cartões',cardTotal)}
     ${figure('Total de despesas',fixedTotal+otherTotal+cardTotal)}</div>
+    ${financeResponsibilityOverview(month,ledger)}
     ${pendingEstimate? `<p class="muted">Contas variáveis ainda sem valor confirmado: estimativa adicional de ${money(pendingEstimate)} (não incluída no total).</p>`:''}
     ${expenseGroup('fixed','Despesas fixas',fixedExpenses)}
     ${expenseGroup('other','Outras despesas',otherExpenses)}
@@ -833,7 +834,7 @@ function financePanel() {
     <button type="button" data-finance-add="Receita">Nova receita</button>
     <button type="button" class="alt" data-finance-add="Despesa">Nova despesa</button></div>
     <h3>Visão geral do mês</h3>${monthPicker}
-    ${financeResponsibilityOverview(month,ledger)}
+    ${financeResponsibilityToggleMarkup()}
     <div class="finance-snapshot">
       <div class="finance-balance">
         ${figure('Saldo projetado no fim do mês',totals.projected)}
@@ -859,7 +860,7 @@ function financePanel() {
     </details>
     <details class="finance-fold"><summary>Projeção dos próximos meses</summary>
       ${financeBalanceLine('Saldo projetado',[totals.projected,...projection.map(([,value])=>value)])}
-      <div class="finance-detail">${projection.map(([label,value])=>figure(esc(label),value)).join('')}</div></details>
+      <div class="finance-detail">${projection.map(([label,value])=>figure(esc(label),value)).join('')}</div>${financeResponsibilityProjection(month,ledger)}</details>
     <details class="finance-fold"><summary>Categorias e formas de pagamento</summary>
       ${workspacePanel('financeCategory',{rows:financeOptions('financeCategory')})}
       ${workspacePanel('financeMethod',{rows:financeOptions('financeMethod')})}</details>

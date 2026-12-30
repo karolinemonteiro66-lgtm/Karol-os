@@ -204,11 +204,12 @@ for(const file of ['workspace-model.js','finance-view.js','finance-responsibilit
     const targets=financeResponsibilitySeriesTargets(rows[1],rows,financeInvoices(rows,workspaceRecords('cardPayment'))).map(r=>r.id);
     const integral=financeInvoices(rows,workspaceRecords('cardPayment')).find(inv=>inv.cardId==='a'&&inv.date==='2027-02-15');
     financeMonth='2027-02';financeSection='overview';financeStatus='';const overview=financePanel();
+    financeMonth='2026-12';const december=financePanel();financeMonth='2027-01';const january=financePanel();financeMonth='2027-03';const march=financePanel();financeMonth='2027-02';
     financeSection='expenses';financeResponsibilityFilter='caio';const filtered=financePanel();
     const untouched=JSON.stringify(rows)===original;
     const settings=workspaceRecords('workspaceSettings')[0];settings.financeResponsibility.enabled=false;
     financeSection='overview';const disabled=financePanel();
-    return {totals,half,limit,targets,defaultHalf,defaultCaio,defaultOther,defaultReview,integral:integral.total,paid:integral.paid,overview,filtered,disabled,untouched};
+    return {totals,half,limit,targets,defaultHalf,defaultCaio,defaultOther,defaultReview,integral:integral.total,paid:integral.paid,overview,december,january,march,filtered,disabled,untouched};
   })()`,context);
   assert.equal(responsibility.defaultHalf.expected,500,'metade vira repasse por padrão autorizado');assert.equal(responsibility.defaultCaio.expected,2000,'Caio integral vira repasse');
   assert.equal(responsibility.defaultOther.expected,0,'exceção explícita preservada');assert.equal(responsibility.defaultReview.expected,0,'não classificada não vira repasse');
@@ -227,6 +228,19 @@ for(const file of ['workspace-model.js','finance-view.js','finance-responsibilit
   assert.equal(responsibility.integral,2701);assert.equal(responsibility.paid,500);
   assert.match(responsibility.overview,/data-finance-resp-total="mine"/);
   assert.match(responsibility.overview,/Meu saldo orçamentário/);
+  const ordered=(html,labels)=>labels.map(label=>html.indexOf(label));
+  const required=['finance-snapshot','Despesas do mês por origem','Valores em aberto de meses anteriores','Movimento por dia','Análise do mês','Projeção dos próximos meses','Categorias e formas de pagamento'];
+  for(const html of [responsibility.december,responsibility.january,responsibility.overview,responsibility.march]){
+    const positions=ordered(html,required);
+    assert.ok(positions.every((n,i)=>n>=0&&(!i||n>positions[i-1])),'mesma estrutura e ordem de dezembro em todos os meses');
+  }
+  assert.doesNotMatch(responsibility.december,/finance-resp-summary|finance-resp-projection|Divisão integral dos lançamentos/);
+  for(const html of [responsibility.january,responsibility.overview,responsibility.march]){
+    assert.ok(html.indexOf('finance-snapshot')<html.indexOf('finance-resp-summary'),'visão original no topo');
+    assert.ok(html.indexOf('Despesas do mês por origem')<html.indexOf('finance-resp-summary'),'divisão no bloco de despesas');
+    assert.ok(html.indexOf('Projeção dos próximos meses')<html.indexOf('finance-resp-projection'),'projeção pessoal junto à original');
+  }
+  assert.match(responsibility.overview,/Divisão integral dos lançamentos/);
   assert.match(responsibility.filtered,/data-finance-resp-total="caio"/);
   assert.doesNotMatch(responsibility.disabled,/data-finance-resp-total=/);
   assert.equal(responsibility.untouched,true);
