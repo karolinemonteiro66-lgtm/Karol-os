@@ -1,7 +1,13 @@
 {
-  "updated_at": "2027-01-01T18:17:18.332554+00:00",
+  "updated_at": "2027-01-02T00:47:39.698020+00:00",
   "topics": {
     "financeiro": [
+      {
+        "title": "Gestão financeira em 2027: IA passa a ter orçamento e dono - Valor Econômico",
+        "url": "https://news.google.com/rss/articles/CBMiwwFBVV95cUxQNVJWZmFlOC1sZmptVHRuckhLM29zbDNCQUFLbnJlaUtRUHhzR2JYNk9HSjAyeTdNUkI1VEptZjl2UmZWSV9ud2phSEU0LVlHNWVJbzB3RTlvQXZucmlIbDJTWUVYU1MybW1nOFN1N3V3a2ZqeFdhNS10ZnRQRGZVNHhpblc1bVdvYU5xOERtWG5XR05tbTZZOHJUWjFoUUlkeFJoZHBSYTRtbUE4UmhTdXhWUUU2dndSbjNQY1MzczAta2PSAdIBQVVfeXFMT3BZMDFyak03UWozd2RwcG5ndEhCMmVNWkdjX3JhWmIwYktVZS1DN2RJZHBPSXZ4eFotSkxHLUdrT2JaNTlXZktaaFVCR2haSE5XbXhWdV9DY09BaDk4emJ1eldOYWVtTklEWFl0d2E1VEtpcUNYMzRHYnBYbHFNTm1QX2s1TmpVYWM2QlVRaDFQVThvbEZ3Yko2MmJqTEFTaGFDODczbEZ6X0d4R3VhajdSQ1ltVTNKWm5RZW1rUGhpZ21oY1FyY2NPeGZnVHZhM1dR?oc=5",
+        "source": "Valor Econômico",
+        "published": "Wed, 30 Dec 2026 14:40:54 GMT"
+      },
       {
         "title": "Serasa lança app gratuito de gestão e dívidas para pequenas empresas - E-Commerce Brasil",
         "url": "https://news.google.com/rss/articles/CBMisgFBVV95cUxOdktBZEdFb3FEXzA1WXF2bHlMOTZRbDBzUlZ6MmIyZzJQaWRxNmRRVE50enhpajIyUVVMVnVNM1M3U1I0YVRyRUhmTmNSR1lDSmoxRDh4M0JBMGdtSHN4bkNBU1QtbmJZWWFBUnRtRVktMkQ1NGYxLXdxdnNFT2k2bnNxWTRoek5JR1ptaEpjSXZBc1Rab0NiY1QtWE9hVzlPcXdUWFczSmlmdDBJWnhFem9n?oc=5",
@@ -13,12 +19,6 @@
         "url": "https://news.google.com/rss/articles/CBMitwFBVV95cUxNUHB1UTIyc1lpLUpCbmJMVlpmMU94M2NQTmQwVTRtWjFNRUVqdFhjaURxRmM4T0ZoaW5zam1PTFJoNHd6TTlGWlhxRlF3cW5kMmNON3N5YjRRVmJNQXZsd0ZBMnJkeThXRG9KQnRzemlnMU1sTHNDRkNsYTgtY0gyazFFUndxalRKR0kyM3NCZGRYbHRLWlg4VkRJckFSdFZRMG5hWW9VYXhxblBBVzBxRW5hMi1lTW8?oc=5",
         "source": "Movimento Econômico",
         "published": "Fri, 01 Jan 2027 07:57:00 GMT"
-      },
-      {
-        "title": "5 dicas para preparar o caixa da empresa e começar 2027 com mais segurança - Contadores.cnt.br",
-        "url": "https://news.google.com/rss/articles/CBMi0wFBVV95cUxONVY4dzVCS3JNclZXY1NaR2ZfdXJDc19BMUNVZUUtdG1OQWdWb2JfNU5RVmx0SDFkXzRQckdYSlRnZE1ORmt4cE04N0dpa2R6cVlMOFhaMnV6UlVIVUM0eC00YnQwNS0xMUNUT3VSVFRPWDBERS1zLVhtRGRkQ055akM1eVN0X2MzenlNcF9vVl9WWmpoeVVPZDNMRWJXWnJIV1ZFY01LcERQRXlHUVl1T2kxcHd1c2FxYzZGTVNPOXQ4RWJiQlBza2piTElmc00yY05N?oc=5",
-        "source": "Contadores.cnt.br",
-        "published": "Tue, 29 Dec 2026 11:57:59 GMT"
       }
     ],
     "rh": [
@@ -43,6 +43,12 @@
     ],
     "marketing": [
       {
+        "title": "Empresa de Campinas aposta em IA própria - Valor Econômico",
+        "url": "https://news.google.com/rss/articles/CBMirAFBVV95cUxQS21zel9xd2hUc3hwaW96am5DMk54TTF1eWk3QUdEek9wSHJSSG5XVXhWTmFPMTlFaXJmektlQ184SE5XTmR2WjFyWTBmU3Q3N0h1ZzZ3Y2NGYTVVREpfaHJhTVFxdGp5OVZEQTh5RXVQSWFxTUI5NnJHaW9PVG9XeVhCakFWUEdadWU2LTd5OVA3aTFHUnJYVUh3enhCNFktUEltSDVNUVNWU2Qw0gG7AUFVX3lxTFA3M0ZfbHNJQ1FnV3ZKdExPRmdiVG1uNkRjRjNpbXVpQXg1UjItNlhPbkVfYXU3NGs0a0MxbXhSeTNzM1RKTG1VQVVsQ3FYZ0djMUlSLWtZRlMtQUI4bTZFNmVkR2JqZ0tpYWNTR01POTB5azJIbk5FR3I5RllPTFdXazRhNUJxX2dkWVIxMW9fVzhfWlRCUUxRVmFOU0YzQ3RDTi1IT2VCWWUyUE43SUxvS2ZCeGdGb1VCY3c?oc=5",
+        "source": "Valor Econômico",
+        "published": "Wed, 30 Dec 2026 11:30:39 GMT"
+      },
+      {
         "title": "Empresas adotam GEO para aparecer em respostas de IA - MT Agora",
         "url": "https://news.google.com/rss/articles/CBMilAFBVV95cUxQbjJ5SmpRdGU2OW1uZW95RnZISTR4QWhQUnZWcEpsdjlKYnlVRkRvVDJTaTl2d0MyNG9lUFJYUWNiNU5jOXZBZWVtbVZOQlRMSDVwQlQzcEp3SVFEZGRZT2E4WVlhbGN1MTIyNTlPV1R6dy1QaVJDNWtVaDJ1UXBxWnFOWGpYNWVGT0J1ZE5BUmVhX1hr?oc=5",
         "source": "MT Agora",
@@ -53,12 +59,6 @@
         "url": "https://news.google.com/rss/articles/CBMi0wFBVV95cUxNMlVITWJsTkNhMS1mcTBpWjRjaHYtWTlRSUZlNG9lSjcyY0ROZ1FiLWhkS3R5WUttSWNZNVo5dE1LQU1jejNTblQ0UjAwZVV1OFlMLS02VkswZzk5bHFQUkJPTXdrY3dyWjg4M0EydmxtZk1FR0IzNWtaVkNYN3IwMnJrN3JvcjAtN1VFUWk3NG5DNkxtNnpRUTVQeVVjZVBWZldNLWlIZlViSm5tUWtFS1V5RktlcFd5LTZxTnpodW9sVHVVZi1mcmxXUUlIYWJyd1pz?oc=5",
         "source": "Times Brasil | CNBC",
         "published": "Tue, 29 Dec 2026 14:35:00 GMT"
-      },
-      {
-        "title": "Empresa de Campinas aposta em IA própria - São Gonçalo Agora",
-        "url": "https://news.google.com/rss/articles/CBMilAFBVV95cUxPd0RxQ1dVbUJZRzFRMmUtVWRjMDlvYXRzOWlucW1rQWRDQTdqd25XSWJOM3M0bTlveWFLS29zNGVFU3ZBdWtUTDNIYlFOSWZiRWU3TkZPNVJFS2NEU3FaWTM3enVfN2diTjg5Zk50UW9RWVZPM25LTUxlcXhOZE96dDd6TjZLUnh0Q0xFQ282TWs2TWNf?oc=5",
-        "source": "São Gonçalo Agora",
-        "published": "Wed, 30 Dec 2026 11:38:19 GMT"
       }
     ],
     "ia": [
